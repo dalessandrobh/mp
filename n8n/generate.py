@@ -306,21 +306,24 @@ WORKFLOWS["04_content_package"] = build(
     [
         schedule("Diário 06:00", daily_at(6)),
         call("Gerar pacote de conteúdo", "trigger/content/generate", "content"),
-        {
-            "parameters": {"fieldToSplitOut": "items", "options": {}},
-            "name": "Um post por mensagem",
-            "type": "n8n-nodes-base.splitOut",
-            "typeVersion": 1,
-        },
-        notify("Notificar pacote", "$json.caption"),
-        # Uma linha por rodada, mesmo com pacote vazio: sem ela, "0 pins" (todos os produtos
+        # Os pins NÃO saem mais por WhatsApp: o backend escreve uma linha por pin na planilha
+        # "Pins do dia" (GOOGLE_SHEETS_*) e devolve `items` vazio. Sobra só esta linha de
+        # status por rodada, mesmo com pacote vazio: sem ela, "0 pins" (todos os produtos
         # dentro do intervalo de CONTENT_MIN_DAYS_BETWEEN) parece que a rotina não rodou.
         notify(
             "Resumo do pacote",
             "($json.status === 'SKIPPED'"
             " ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ')"
             " : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0)"
-            " + ' pin(s) novo(s) no pacote'"
+            " + ' pin(s) novo(s)'"
+            " + ($json.summary && $json.summary.sheet"
+            " ? ' — ' + $json.summary.sheet.written + ' linha(s) na planilha Pins do dia'"
+            " + ($json.summary.sheet.duplicates ? ' (' + $json.summary.sheet.duplicates + ' repetida(s) ignorada(s))' : '')"
+            " : '')"
+            " + ($json.summary && $json.summary.sheet_error"
+            " ? ' — ⚠️ ERRO NA PLANILHA: ' + $json.summary.sheet_error"
+            " + ' (os pins estão em Pins do dia, no painel)'"
+            " : '')"
             " + ((($json.summary && $json.summary.created) || 0) === 0"
             " ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)'"
             " : ''))",
@@ -330,8 +333,7 @@ WORKFLOWS["04_content_package"] = build(
         # o workflow 04b, de hora em hora. Com autonomia 3, um ramo de publicação neste
         # workflow só produzia um falso "a publicação não rodou" todo dia às 06:00.
     ],
-    chain("Diário 06:00", "Gerar pacote de conteúdo", "Um post por mensagem", "Notificar pacote")
-    + chain("Gerar pacote de conteúdo", "Resumo do pacote"),
+    chain("Diário 06:00", "Gerar pacote de conteúdo", "Resumo do pacote"),
 )
 
 # Publica o que a pessoa aprovou. De hora em hora, e sem avisar quando nada saiu: uma

@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.adapters.ads.registry import get_ads_adapter
 from app.adapters.llm.registry import get_llm_adapter
 from app.adapters.marketplace.registry import get_marketplace_adapter
+from app.adapters.sheets.google_sheets import SheetsError
+from app.adapters.sheets.registry import get_pin_sheet
 from app.adapters.social.registry import get_social_adapter
 from app.api.v1.routes._runner import WorkOutcome, run_workflow
 from app.core import idempotency
@@ -40,6 +42,7 @@ from app.services import (
     oauth_store,
     opportunity_scoring,
     performance_scoring,
+    pin_sheet_service,
     portfolio_service,
     publishing_service,
     qualification_service,
@@ -550,9 +553,32 @@ def trigger_content_generation(
             "template_used": result.template_used, "skipped": result.skipped,
             "llm_configured": llm is not None,
         }
+        warnings = list(result.warnings)
+        items = result.packages
+        if not effective_dry_run:
+            # Com a planilha configurada, o pacote vai para ela e NÃO para o WhatsApp: o n8n
+            # só manda mensagem para o que vem em `items`, então devolvê-los vazios desliga
+            # o envio. Os pins seguem no banco e na página "Pins do dia" do painel.
+            try:
+                sheet = get_pin_sheet(settings)
+            except SheetsError as exc:
+                sheet, sheet_error = None, str(exc)
+                items = []
+            else:
+                sheet_error = None
+            if sheet is not None:
+                delivered = pin_sheet_service.deliver(
+                    sheet, result.packages, now=datetime.now(UTC)
+                )
+                sheet_error = delivered.error
+                summary["sheet"] = {"written": delivered.written,
+                                    "duplicates": delivered.duplicates}
+                items = []
+            if sheet_error:
+                summary["sheet_error"] = sheet_error
+                warnings.append(f"planilha Pins do dia: {sheet_error}")
         return WorkOutcome(
-            summary=summary, items_processed=result.created, items=result.packages,
-            warnings=result.warnings,
+            summary=summary, items_processed=result.created, items=items, warnings=warnings,
         )
 
     response = run_workflow(

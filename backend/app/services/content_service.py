@@ -555,6 +555,12 @@ def generate_daily_package(
                 "tracked_url": tracked_url, "ads_url": ads_url, "title": title,
                 "description": description,
                 "board": board, "video_script": _video_script(facts),
+                "price": None if price is None else float(price),
+                "sales_volume": snapshot.sales_volume if snapshot is not None else None,
+                "rating": (
+                    float(snapshot.rating)
+                    if snapshot is not None and snapshot.rating is not None else None
+                ),
             }
         )
     return result

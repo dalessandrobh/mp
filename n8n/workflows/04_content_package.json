@@ -64,48 +64,11 @@
     },
     {
       "parameters": {
-        "fieldToSplitOut": "items",
-        "options": {}
-      },
-      "name": "Um post por mensagem",
-      "type": "n8n-nodes-base.splitOut",
-      "typeVersion": 1,
-      "id": "0d83eb9c-3cb8-5edc-bb2d-7eb2838efc8e",
-      "position": [
-        520,
-        300
-      ]
-    },
-    {
-      "parameters": {
         "method": "POST",
         "url": "https://CONFIGURE-O-WEBHOOK-DE-NOTIFICACAO.invalid/",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ text: $json.caption, content: $json.caption }) }}",
-        "options": {
-          "timeout": 15000
-        }
-      },
-      "name": "Notificar pacote",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "retryOnFail": true,
-      "maxTries": 3,
-      "waitBetweenTries": 3000,
-      "id": "6178ef6a-795c-5bad-9962-9f82db90c711",
-      "position": [
-        780,
-        300
-      ]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "https://CONFIGURE-O-WEBHOOK-DE-NOTIFICACAO.invalid/",
-        "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ text: ($json.status === 'SKIPPED' ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ') : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0) + ' pin(s) novo(s) no pacote' + ((($json.summary && $json.summary.created) || 0) === 0 ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)' : '')), content: ($json.status === 'SKIPPED' ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ') : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0) + ' pin(s) novo(s) no pacote' + ((($json.summary && $json.summary.created) || 0) === 0 ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)' : '')) }) }}",
+        "jsonBody": "={{ JSON.stringify({ text: ($json.status === 'SKIPPED' ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ') : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0) + ' pin(s) novo(s)' + ($json.summary && $json.summary.sheet ? ' — ' + $json.summary.sheet.written + ' linha(s) na planilha Pins do dia' + ($json.summary.sheet.duplicates ? ' (' + $json.summary.sheet.duplicates + ' repetida(s) ignorada(s))' : '') : '') + ($json.summary && $json.summary.sheet_error ? ' — ⚠️ ERRO NA PLANILHA: ' + $json.summary.sheet_error + ' (os pins estão em Pins do dia, no painel)' : '') + ((($json.summary && $json.summary.created) || 0) === 0 ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)' : '')), content: ($json.status === 'SKIPPED' ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ') : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0) + ' pin(s) novo(s)' + ($json.summary && $json.summary.sheet ? ' — ' + $json.summary.sheet.written + ' linha(s) na planilha Pins do dia' + ($json.summary.sheet.duplicates ? ' (' + $json.summary.sheet.duplicates + ' repetida(s) ignorada(s))' : '') : '') + ($json.summary && $json.summary.sheet_error ? ' — ⚠️ ERRO NA PLANILHA: ' + $json.summary.sheet_error + ' (os pins estão em Pins do dia, no painel)' : '') + ((($json.summary && $json.summary.created) || 0) === 0 ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)' : '')) }) }}",
         "options": {
           "timeout": 15000
         }
@@ -118,7 +81,7 @@
       "waitBetweenTries": 3000,
       "id": "dfed5238-0531-5fd7-817c-8b614e44fb45",
       "position": [
-        1040,
+        520,
         300
       ]
     }
@@ -139,23 +102,7 @@
       "main": [
         [
           {
-            "node": "Um post por mensagem",
-            "type": "main",
-            "index": 0
-          },
-          {
             "node": "Resumo do pacote",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Um post por mensagem": {
-      "main": [
-        [
-          {
-            "node": "Notificar pacote",
             "type": "main",
             "index": 0
           }

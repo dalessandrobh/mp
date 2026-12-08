@@ -2,7 +2,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -93,6 +93,15 @@ class Settings(BaseSettings):
     # manda o visitante falar pelo perfil do Pinterest. É publicado: não use um e-mail que
     # não deva ser público.
     privacy_contact_email: str = ""
+
+    # ---------- Planilha "Pins do dia" (Google Sheets) ----------
+    # Com ID e credencial, o pacote diário é escrito na planilha (uma linha por pin) e NÃO
+    # sai mais pelo WhatsApp. Vazio = comportamento antigo. A credencial é uma conta de
+    # serviço: ou o JSON inteiro numa variável, ou o caminho de um arquivo fora do git.
+    google_sheets_spreadsheet_id: str = ""
+    google_sheets_tab: str = "Página1"
+    google_service_account_json: SecretStr = SecretStr("")
+    google_service_account_file: str = ""
 
     # ---------- Publicação orgânica (Pinterest) ----------
     pinterest_app_id: str = ""

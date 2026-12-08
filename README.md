@@ -57,6 +57,33 @@ campanha: isso é sempre manual no Gerenciador do Meta. O dev server encaminha `
 8000, replicando o que o Traefik faz em produção — assim o código do front
 nunca precisa saber onde a API mora.
 
+## Planilha "Pins do dia" (Google Sheets)
+
+O pacote diário (06:00) escreve **uma linha por pin** na planilha "Pins do dia - Shopee
+Pinterest", aba `Página1`, em vez de mandar cada pin para o WhatsApp. A linha de cabeçalho
+tem de ser exatamente: `Data, Título, Descrição, Board, Link orgânico, Link da imagem,
+Preço, Vendidos, Nota, Status, Link do pin publicado`. O MP só **anexa** no fim, nunca
+edita nem apaga linha, e pula o pin se já houver linha com a mesma Data e o mesmo Link
+orgânico. Status entra como `Pendente` e o último campo fica em branco (a automação que
+publica o preenche depois).
+
+Configuração, uma vez:
+
+1. No [Google Cloud Console](https://console.cloud.google.com/): crie um projeto, ative a
+   **Google Sheets API** e crie uma **conta de serviço** (IAM e administrador > Contas de
+   serviço). Em *Chaves*, adicione uma chave **JSON**.
+2. Abra a planilha > **Compartilhar** > adicione o `client_email` do JSON (termina em
+   `iam.gserviceaccount.com`) como **Editor**.
+3. No servidor, em `deploy/.env.prod` (nunca no git): `GOOGLE_SHEETS_SPREADSHEET_ID` (o trecho
+   entre `/d/` e `/edit` da URL) e `GOOGLE_SERVICE_ACCOUNT_JSON` com o JSON em uma linha
+   (`jq -c . chave.json`). Para uso local dá para apontar `GOOGLE_SERVICE_ACCOUNT_FILE`.
+4. Refaça o deploy (`build`, `up -d`) e **reimporte o workflow `04_content_package`** no n8n
+   (`n8n/install.sh`), que não manda mais cada pin por WhatsApp.
+
+Se a escrita falhar (permissão, cabeçalho diferente, rede), o erro vai para o log e para a
+linha de resumo do pacote, nada na planilha muda, e os pins continuam no banco e na página
+**Pins do dia** do painel.
+
 ## Testes
 
 ```bash
