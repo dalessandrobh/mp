@@ -28,6 +28,10 @@ services:
     container_name: mp-backend
     restart: unless-stopped
     env_file: .env.prod
+    volumes:
+      # Credencial da conta de serviço do Google (planilha Pins do dia). Fica FORA do repositório,
+      # somente leitura. Use GOOGLE_SERVICE_ACCOUNT_FILE=/run/mp-secrets/sheets.json.
+      - /root/mp-secrets:/run/mp-secrets:ro
     networks:
       - supabase   # onde vive o Postgres do Supabase
       - proxy      # onde vivem o Traefik e o n8n
