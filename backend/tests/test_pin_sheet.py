@@ -257,3 +257,18 @@ def test_missing_sheet_or_tab_is_a_clear_error(monkeypatch):
     sheets, _ = _client_with(monkeypatch, [_Response(status=404)])
     with pytest.raises(SheetsError, match="não encontrada"):
         sheets.read("A1:K1")
+
+
+def test_image_column_uses_the_mp_hosted_2x3_image_when_available():
+    sheet = FakeSheets()
+    pin = _pin(1, pin_image_url="https://mp.test/img/7.jpg")
+    pin_sheet_service.deliver(sheet, [pin], now=NOW)
+
+    assert sheet.appended[0][5] == "https://mp.test/img/7.jpg"
+
+
+def test_image_column_falls_back_to_the_product_image():
+    sheet = FakeSheets()
+    pin_sheet_service.deliver(sheet, [_pin(1)], now=NOW)
+
+    assert sheet.appended[0][5] == "https://cf.shopee.com.br/file/1"

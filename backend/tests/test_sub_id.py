@@ -89,3 +89,21 @@ def test_marketplace_prefix_is_exactly_three_characters():
 def test_parse_rejects_malformed_values(bad):
     with pytest.raises(InvalidSubId):
         sub_id.parse(bad)
+
+
+def test_creative_above_1295_uses_wide_marker_and_round_trips():
+    value = _build(creative_id=1296)
+
+    assert value == "shpc00bpp000e6hcx10020260906meta"
+    assert sub_id.parse(value).creative_id == 1296
+    assert sub_id.parse(_build(creative_id=46655)).creative_id == 46655
+
+
+def test_old_two_digit_creative_still_parses_and_is_unchanged():
+    assert _build(creative_id=1295) == "shpc00bpp000e6hcrzz20260906meta"
+    assert sub_id.parse("shpc00bpp000e6hcr0720260906meta").creative_id == 7
+
+
+def test_creative_beyond_46655_is_refused():
+    with pytest.raises(InvalidSubId):
+        _build(creative_id=46656)

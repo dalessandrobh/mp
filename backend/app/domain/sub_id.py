@@ -9,9 +9,10 @@ tamanho fica entre 49 e 55 caracteres (48 foi aceito, 56 não). O formato anteri
 (`shp-c00bp-...`), nunca poderia ter chegado à Shopee.
 
 Sem separador, a leitura depende de LARGURA FIXA, e por isso o único segmento variável — o
-canal — vai por último: mp (3) · c+campanha (1+4) · p+produto (1+6) · cr+criativo (2+2) ·
-data (8) · canal. Ids internos em base36 minúsculo com zeros à esquerda. Id 0 significa "ainda
-não existe" (ex.: link gerado antes da campanha); ids reais começam em 1.
+canal — vai por último: mp (3) · c+campanha (1+4) · p+produto (1+6) ·
+cr+criativo (2+2; acima de 1295, cx+3) · data (8) · canal. Ids internos em base36
+minúsculo com zeros à esquerda.
+Id 0 significa "ainda não existe" (ex.: link gerado antes da campanha); ids reais começam em 1.
 
 Funções puras. O tamanho máximo é parâmetro de quem chama (UNKNOWN-4): estourar levanta erro,
 nunca trunca.
@@ -28,8 +29,14 @@ _CHANNEL = re.compile(r"^[a-z0-9]+$")
 _PREFIX = re.compile(r"^[a-z0-9]{3}$")
 _PATTERN = re.compile(
     r"^(?P<mp>[a-z0-9]{3})c(?P<campaign>[0-9a-z]{4})p(?P<product>[0-9a-z]{6})"
-    r"cr(?P<creative>[0-9a-z]{2})(?P<date>\d{8})(?P<channel>[a-z0-9]+)$"
+    r"(?:cr(?P<creative>[0-9a-z]{2})|cx(?P<creative_wide>[0-9a-z]{3}))"
+    r"(?P<date>\d{8})(?P<channel>[a-z0-9]+)$"
 )
+# O id do criativo cabe em 2 dígitos base36 (até 1295) com o marcador `cr`. Acima disso passa
+# para 3 dígitos com o marcador `cx` (até 46655). Os sub_ids antigos não mudam: continuam
+# `cr` + 2, então links e pedidos já emitidos seguem sendo lidos.
+_NARROW_MAX = 36**2 - 1
+_WIDE_MAX = 36**3 - 1
 
 
 class InvalidSubId(DomainError):
@@ -57,6 +64,17 @@ def to_base36(value: int, width: int) -> str:
     return (digits or "0").rjust(width, "0")
 
 
+def creative_marker(creative_id: int) -> str:
+    """O trecho do criativo no sub_id: `cr`+2 dígitos, ou `cx`+3 acima de 1295."""
+    if creative_id > _WIDE_MAX:
+        raise InvalidSubId(
+            "id do criativo não cabe no sub_id", details={"creative_id": creative_id}
+        )
+    if creative_id <= _NARROW_MAX:
+        return f"cr{to_base36(creative_id, 2)}"
+    return f"cx{to_base36(creative_id, 3)}"
+
+
 def build(
     *,
     marketplace_prefix: str,
@@ -72,9 +90,10 @@ def build(
             "prefixo do marketplace: exatamente 3 caracteres [a-z0-9]; canal: [a-z0-9]+",
             details={"marketplace_prefix": marketplace_prefix, "channel": channel},
         )
+    creative_part = creative_marker(creative_id or 0)
     value = (
         f"{marketplace_prefix}c{to_base36(campaign_id or 0, 4)}p{to_base36(product_id, 6)}"
-        f"cr{to_base36(creative_id or 0, 2)}{day:%Y%m%d}{channel}"
+        f"{creative_part}{day:%Y%m%d}{channel}"
     )
     if len(value) > max_length:
         raise InvalidSubId(
@@ -97,7 +116,7 @@ def parse(sub_id: str) -> SubIdParts:
         raise InvalidSubId("data inválida no sub_id", details={"sub_id": sub_id}) from exc
 
     campaign = int(match["campaign"], 36)
-    creative = int(match["creative"], 36)
+    creative = int(match["creative"] or match["creative_wide"], 36)
     return SubIdParts(
         marketplace=match["mp"],
         campaign_id=campaign or None,

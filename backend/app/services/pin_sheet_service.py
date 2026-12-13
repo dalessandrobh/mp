@@ -62,7 +62,9 @@ def row_for(package: dict, day: str) -> list:
         package["description"],
         package.get("board") or "",
         link,
-        package.get("image_url") or "",
+        # A imagem 2:3 que o MP serve (/img/<id>.jpg), pronta para o Pinterest; sem
+        # PUBLIC_BASE_URL cai na imagem original do produto.
+        package.get("pin_image_url") or package.get("image_url") or "",
         _number(package.get("price"), float),
         _number(package.get("sales_volume"), int),
         _number(package.get("rating"), float),

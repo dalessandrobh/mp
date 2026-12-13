@@ -551,7 +551,10 @@ def generate_daily_package(
         result.packages.append(
             {
                 "product_id": product.id, "creative_id": creative.id, "sub_id": link.sub_id,
-                "image_url": product.image_url, "caption": message, "generated_by": generated_by,
+                "image_url": product.image_url, "caption": message,
+                "pin_image_url": (
+                    pin_links.image_url(public_base, creative.id) if public_base else None
+                ), "generated_by": generated_by,
                 "tracked_url": tracked_url, "ads_url": ads_url, "title": title,
                 "description": description,
                 "board": board, "video_script": _video_script(facts),

@@ -15,7 +15,7 @@ from app.adapters.marketplace.base import MarketplaceAdapter, MarketplaceError
 from app.core.exceptions import DomainError
 from app.domain import sub_id as sub_id_format
 from app.domain.enums import ProductState
-from app.domain.sub_id import to_base36
+from app.domain.sub_id import creative_marker, to_base36
 from app.models.catalog import Marketplace, Product
 from app.models.tracking import AffiliateLink
 from app.services._funnel_queries import products_in_state
@@ -120,7 +120,7 @@ def generate_links(
                 utm_source=channel,
                 utm_medium="organic" if channel in ORGANIC_CHANNELS else "cpc",
                 utm_campaign=f"c{to_base36(campaign_id or 0, 4)}",
-                utm_content=f"cr{to_base36(creative_id or 0, 2)}",
+                utm_content=f"{creative_marker(creative_id or 0)}",
                 utm_term=f"p{to_base36(product.id, 6)}",
                 short_url=link.short_url,
                 raw_url=product.product_url,
