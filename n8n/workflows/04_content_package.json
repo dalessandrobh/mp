@@ -73,13 +73,13 @@
           "timeout": 15000
         }
       },
-      "name": "Resumo do pacote",
+      "name": "Notificar resumo do pacote",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "retryOnFail": true,
       "maxTries": 3,
       "waitBetweenTries": 3000,
-      "id": "dfed5238-0531-5fd7-817c-8b614e44fb45",
+      "id": "bcb38be9-08e5-5ee8-95fe-cb587d5dce3c",
       "position": [
         520,
         300
@@ -102,7 +102,7 @@
       "main": [
         [
           {
-            "node": "Resumo do pacote",
+            "node": "Notificar resumo do pacote",
             "type": "main",
             "index": 0
           }

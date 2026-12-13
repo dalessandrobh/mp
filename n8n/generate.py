@@ -311,7 +311,7 @@ WORKFLOWS["04_content_package"] = build(
         # status por rodada, mesmo com pacote vazio: sem ela, "0 pins" (todos os produtos
         # dentro do intervalo de CONTENT_MIN_DAYS_BETWEEN) parece que a rotina não rodou.
         notify(
-            "Resumo do pacote",
+            "Notificar resumo do pacote",
             "($json.status === 'SKIPPED'"
             " ? '⏸️ MP 06:00: o pacote não foi gerado — ' + ($json.warnings || []).join(' ')"
             " : '🗂️ MP 06:00: ' + (($json.summary && $json.summary.created) || 0)"
@@ -333,7 +333,7 @@ WORKFLOWS["04_content_package"] = build(
         # o workflow 04b, de hora em hora. Com autonomia 3, um ramo de publicação neste
         # workflow só produzia um falso "a publicação não rodou" todo dia às 06:00.
     ],
-    chain("Diário 06:00", "Gerar pacote de conteúdo", "Resumo do pacote"),
+    chain("Diário 06:00", "Gerar pacote de conteúdo", "Notificar resumo do pacote"),
 )
 
 # Publica o que a pessoa aprovou. De hora em hora, e sem avisar quando nada saiu: uma
