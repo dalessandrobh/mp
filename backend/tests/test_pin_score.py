@@ -22,12 +22,19 @@ def test_commission_is_price_times_rate_rounded_to_cents():
 
 
 def test_the_floor_is_five_reais_and_four_point_seven_stars():
-    ok = dict(price=D("100"), rating=D("4.8"))
+    ok = dict(price=D("100"), rating=D("4.8"), sales_volume=500)
     assert pin_score.rejection(commission=D("5.00"), **ok) is None
     assert pin_score.rejection(commission=D("4.99"), **ok) == "comissão abaixo do piso"
-    assert pin_score.rejection(commission=D("9"), price=D("100"), rating=D("4.69")) is not None
-    assert pin_score.rejection(commission=D("9"), price=D("100"), rating=None) is not None
+    assert pin_score.rejection(commission=D("9"), **{**ok, "rating": D("4.69")}) is not None
+    assert pin_score.rejection(commission=D("9"), **{**ok, "rating": None}) is not None
     assert pin_score.rejection(commission=None, **ok) is not None
+
+
+def test_few_sales_are_refused_because_the_rating_count_is_never_available():
+    ok = dict(price=D("100"), rating=D("5.0"), commission=D("9"))
+    assert pin_score.rejection(sales_volume=100, **ok) is None
+    assert pin_score.rejection(sales_volume=99, **ok) == "poucas vendas para confiar na nota"
+    assert pin_score.rejection(sales_volume=None, **ok) is not None
 
 
 def _score(commission, **kw):
@@ -121,3 +128,24 @@ def test_package_items_carry_commission_and_score(db, pins):
 
     assert result.created == 3
     assert all(p["commission"] >= 5 and 0 < p["score"] <= 1 for p in result.packages)
+
+
+def test_a_shop_gets_at_most_two_pins_a_day(db, pins):
+    for p in pins:
+        p.external_shop_id = "loja-unica"
+    db.flush()
+
+    result = content_service.generate_daily_package(
+        db, MockAdapter(), None, count=3, max_sub_id_length=48, llm_cap_usd=D("1"),
+        min_days_between=30, max_price=None,
+    )
+
+    assert result.created == 2 and result.excluded_shop == 1
+
+
+def test_brands_celimax_and_kappa_are_flagged():
+    from app.domain import brand_risk
+
+    assert brand_risk.brands_in("CELIMAX The Vita A Retinal Shot")
+    assert brand_risk.brands_in("Camiseta Kappa Masculina")
+    assert not brand_risk.brands_in("Bolsa Tote Feminina Minimal")

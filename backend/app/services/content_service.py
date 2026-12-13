@@ -97,6 +97,7 @@ class ContentResult:
     skipped: int = 0
     excluded_brand: int = 0
     excluded_price: int = 0
+    excluded_shop: int = 0
     warnings: list[str] = field(default_factory=list)
     packages: list[dict] = field(default_factory=list)
 
@@ -492,7 +493,8 @@ def choose_for_pin(
             continue
         commission = pin_score.commission_estimate(snap.price, snap.commission_rate)
         if pin_score.rejection(
-            price=snap.price, commission=commission, rating=snap.rating
+            price=snap.price, commission=commission, rating=snap.rating,
+            sales_volume=snap.sales_volume,
         ) is not None:
             dropped["comissao_ou_nota"] += 1
             continue
@@ -534,15 +536,21 @@ def generate_daily_package(
     if not choices:
         result.warnings.append(
             "nenhum produto passou nos critérios do Pin do dia (comissão estimada >= "
-            f"R$ {pin_score.MIN_COMMISSION}, nota >= {pin_score.MIN_RATING}, sem marca, "
+            f"R$ {pin_score.MIN_COMMISSION}, nota >= {pin_score.MIN_RATING}, vendidos >= "
+            f"{pin_score.MIN_SALES}, sem marca, "
             f"sem repetir nos últimos {min_days_between} dias); não afrouxei nada. "
             f"Descartados por filtro: {dropped}"
         )
     attempts = 0
+    per_shop: dict[str | None, int] = {}
     for choice in choices:
         if result.created >= count or attempts >= count * 4:
             break
         product, snapshot = choice.product, choice.snapshot
+        shop = product.external_shop_id
+        if shop and per_shop.get(shop, 0) >= pin_score.MAX_PER_SHOP_PER_DAY:
+            result.excluded_shop += 1
+            continue
         attempts += 1
         facts = _facts(product, snapshot)
 
@@ -639,6 +647,7 @@ def generate_daily_package(
         if product.image_url:
             message += f"\n\n*Imagem (salve e envie no pin):*\n{product.image_url}"
         message += f"\n\n*Roteiro de vídeo (opcional, 15 s):*\n{_video_script(facts)}"
+        per_shop[shop] = per_shop.get(shop, 0) + 1
         logger.info(
             "pin_selected product=%s price=%s rate=%s commission=%s score=%s priority=%s title=%r",
             product.id, snapshot.price, snapshot.commission_rate, choice.commission,

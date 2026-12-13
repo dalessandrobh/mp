@@ -30,7 +30,7 @@ BRAND_WORDS = frozenset(
         "bose", "dyson", "gopro", "canon", "nikon", "dell", "lenovo", "asus", "acer",
         "lg", "philips", "electrolux", "brastemp", "consul", "nike", "adidas", "oakley",
         "rayban", "ray-ban", "rolex", "garmin", "huawei", "realme", "oneplus", "intel",
-        "amd", "nvidia", "geforce",
+        "amd", "nvidia", "geforce", "celimax", "kappa",
     }
 )
 

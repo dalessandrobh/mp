@@ -14,6 +14,10 @@ from decimal import Decimal
 MIN_COMMISSION = Decimal("5.00")        # abaixo disso o produto não entra
 PRIORITY_COMMISSION = Decimal("8.00")   # a partir daqui passa na frente
 MIN_RATING = Decimal("4.7")
+# A API não traz a contagem de avaliações (`rating_count` vem nulo em todos os produtos), e nota
+# 5,00 com poucas vendas quase sempre é amostra minúscula. Vendidos é o substituto disponível.
+MIN_SALES = 100
+MAX_PER_SHOP_PER_DAY = 2  # evita um pacote inteiro de uma loja só
 PRICE_PREFERRED_MIN = Decimal("60")
 PRICE_PREFERRED_MAX = Decimal("400")
 
@@ -44,7 +48,8 @@ def commission_estimate(price: Decimal | None, rate: Decimal | None) -> Decimal 
 
 
 def rejection(
-    *, price: Decimal | None, commission: Decimal | None, rating: Decimal | None
+    *, price: Decimal | None, commission: Decimal | None, rating: Decimal | None,
+    sales_volume: int | None = None,
 ) -> str | None:
     """Por que o produto não entra, ou None se passa nos pisos."""
     if price is None:
@@ -55,6 +60,8 @@ def rejection(
         return "comissão abaixo do piso"
     if rating is None or Decimal(rating) < MIN_RATING:
         return "nota abaixo do mínimo"
+    if sales_volume is None or sales_volume < MIN_SALES:
+        return "poucas vendas para confiar na nota"
     return None
 
 

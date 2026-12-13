@@ -73,7 +73,8 @@ def make_qualify_for_pin(db: Session, products) -> None:
             product_id=p.id, price=snap.price, original_price=snap.original_price,
             commission_rate=max(snap.commission_rate or 0, Decimal("8") / snap.price),
             commission_value=snap.commission_value, rating=max(snap.rating or 0, Decimal("4.8")),
-            rating_count=snap.rating_count, sales_volume=snap.sales_volume, stock=snap.stock,
+            rating_count=snap.rating_count, sales_volume=max(snap.sales_volume or 0, 500),
+            stock=snap.stock,
             data_available=snap.data_available, captured_at=snap.captured_at,
         ))
     db.flush()
