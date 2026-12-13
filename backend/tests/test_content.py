@@ -13,10 +13,11 @@ from app.domain import sub_id as sub_id_format
 from app.domain.enums import ProductState
 from app.domain.state_machine import transition
 from app.models.ai import LlmCall
-from app.models.catalog import Category, Product
+from app.models.catalog import Category, Product, ProductSnapshot
 from app.models.content import Creative
 from app.models.tracking import AffiliateLink
 from app.services import content_service, discovery_service
+from tests.conftest import make_qualify_for_pin
 
 
 class FakeLLM(LLMAdapter):
@@ -48,6 +49,7 @@ def testing_products(db: Session):
         for state in (ProductState.QUALIFICATION, ProductState.CANDIDATE, ProductState.TEST):
             transition(db, product_id=p.id, to_state=state, reason_code="TEST", actor="system")
     db.flush()
+    make_qualify_for_pin(db, products)
     return products
 
 
@@ -574,6 +576,7 @@ def test_candidate_products_also_get_a_package_and_both_links(db: Session):
     for state in (ProductState.QUALIFICATION, ProductState.CANDIDATE):
         transition(db, product_id=candidate.id, to_state=state, reason_code="TEST", actor="system")
     db.flush()
+    make_qualify_for_pin(db, [candidate])
 
     # O gerador de links "geral" continua sem linkar CANDIDATE (não vira link em massa).
     assert tracking_service.generate_links(
@@ -614,7 +617,6 @@ def test_price_above_the_ceiling_is_left_out_and_zero_disables_it(db, testing_pr
 
 
 def test_ranking_prefers_cheap_fitting_products_over_pricey_electronics(db, testing_products):
-    from app.models.catalog import ProductSnapshot
 
     cheap, pricey, mid = testing_products
     cheap.category_path, pricey.category_path, mid.category_path = (

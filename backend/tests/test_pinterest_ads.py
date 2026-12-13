@@ -35,6 +35,7 @@ from app.services.ads_gateway import (
 )
 from app.services.budget_guard import BudgetGuard
 from app.services.pinterest_ads_targets import PinterestAdTargets, Skip
+from tests.conftest import make_qualify_for_pin
 from tests.test_guardrails import PARAMS
 from tests.test_publishing import approve_all
 
@@ -263,6 +264,7 @@ def _make_pinned(db: Session, **publish_options):
         for state in (ProductState.QUALIFICATION, ProductState.CANDIDATE, ProductState.TEST):
             transition(db, product_id=p.id, to_state=state, reason_code="T", actor="system")
     db.flush()
+    make_qualify_for_pin(db, products)
     content_service.generate_daily_package(
         db, MockAdapter(), None, count=2, max_sub_id_length=48,
         llm_cap_usd=Decimal("1.00"), public_base=BASE,

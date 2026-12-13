@@ -16,6 +16,7 @@ O dono publica à mão; o MP prepara tudo. Regras que não mudam com o provedor 
 """
 
 import json
+import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -29,15 +30,16 @@ from sqlalchemy.orm import Session
 from app.adapters.llm.base import LLMAdapter, LLMError
 from app.adapters.marketplace.base import MarketplaceAdapter
 from app.adapters.social.base import fit
-from app.domain import brand_risk, content_fit
+from app.domain import brand_risk, content_fit, pin_score
 from app.domain.enums import ProductState
 from app.models.ai import LlmCall
 from app.models.catalog import Category, Marketplace, Product, ProductSnapshot
 from app.models.content import Creative
 from app.models.tracking import AffiliateLink
 from app.services import ev_scoring, pin_links, tracking_service
-from app.services._funnel_queries import latest_snapshot, products_in_state
+from app.services._funnel_queries import products_in_state
 
+logger = logging.getLogger(__name__)
 TZ = ZoneInfo("America/Sao_Paulo")
 FORMAT = "organic_post"
 # Canal do link do pacote diário = onde a pessoa realmente posta. Hoje é o Pinterest, e o
@@ -333,7 +335,8 @@ def _try_llm(
 
 
 def _eligible(
-    db: Session, adapter: MarketplaceAdapter, now: datetime, *, min_days_between: int = 0
+    db: Session, adapter: MarketplaceAdapter, now: datetime, *, min_days_between: int = 0,
+    unsorted: bool = False,
 ) -> list[Product]:
     own = db.execute(
         select(Marketplace.id).where(Marketplace.code == adapter.code)
@@ -362,6 +365,8 @@ def _eligible(
             p for p in products_in_state(db, state)
             if p.marketplace_id == own and p.image_url and p.id not in done_today
         )
+    if unsorted:
+        return candidates
     # Ordem dos slots do dia: primeiro quem NUNCA foi divulgado, depois maior receita
     # esperada por clique.
     #
@@ -419,6 +424,90 @@ def _eligible(
     return sorted(candidates, key=rank)
 
 
+@dataclass
+class PinChoice:
+    product: Product
+    snapshot: ProductSnapshot
+    commission: Decimal
+    score: float
+    priority: bool
+
+
+def _latest_snapshots(db: Session, product_ids: list[int]) -> dict[int, ProductSnapshot]:
+    """O snapshot mais recente de cada produto, numa consulta só."""
+    if not product_ids:
+        return {}
+    ranked = (
+        select(
+            ProductSnapshot.id.label("sid"),
+            func.row_number().over(
+                partition_by=ProductSnapshot.product_id,
+                order_by=(ProductSnapshot.captured_at.desc(), ProductSnapshot.id.desc()),
+            ).label("rn"),
+        )
+        .where(ProductSnapshot.product_id.in_(product_ids))
+        .subquery()
+    )
+    rows = db.execute(
+        select(ProductSnapshot).join(ranked, ranked.c.sid == ProductSnapshot.id)
+        .where(ranked.c.rn == 1)
+    ).scalars()
+    return {r.product_id: r for r in rows}
+
+
+def choose_for_pin(
+    db: Session, adapter: MarketplaceAdapter, now: datetime, *, min_days_between: int,
+    max_price: Decimal | None,
+) -> tuple[list[PinChoice], dict[str, int]]:
+    """Os produtos do "Pin do dia", do melhor para o pior, e quantos caíram em cada filtro.
+
+    O que decide é a COMISSÃO EM R$ (preço × percentual): só entra quem passa do piso, e quem
+    passa de R$ 8 vem primeiro. Dentro de cada grupo vale o score (domain/pin_score.py). Os
+    critérios nunca são afrouxados aqui: se ninguém passar, a lista volta vazia e quem chama
+    avisa. Estoque não é filtrado porque a API da Shopee não informa estoque (vem sempre
+    vazio); produto fora do ar perde o link e cai em `skipped` na geração.
+    """
+    candidates = _eligible(db, adapter, now, min_days_between=min_days_between, unsorted=True)
+    snapshots = _latest_snapshots(db, [p.id for p in candidates])
+    category_names = {
+        external_id: name
+        for external_id, name in db.execute(
+            select(Category.external_id, Category.name).where(
+                Category.marketplace == adapter.code, Category.level == 1
+            )
+        ).all()
+    }
+    dropped = {"sem_dados": 0, "marca": 0, "preco_acima_do_teto": 0, "comissao_ou_nota": 0}
+    choices: list[PinChoice] = []
+    for product in candidates:
+        snap = snapshots.get(product.id)
+        if snap is None or snap.price is None:
+            dropped["sem_dados"] += 1
+            continue
+        if brand_risk.brands_in(product.title):
+            dropped["marca"] += 1
+            continue
+        if max_price and snap.price > max_price:
+            dropped["preco_acima_do_teto"] += 1
+            continue
+        commission = pin_score.commission_estimate(snap.price, snap.commission_rate)
+        if pin_score.rejection(
+            price=snap.price, commission=commission, rating=snap.rating
+        ) is not None:
+            dropped["comissao_ou_nota"] += 1
+            continue
+        raw = str(product.category_path[0]) if product.category_path else None
+        name = category_names.get(raw) if raw and raw.isdigit() else raw
+        niche = content_fit.category_penalty(_without_brand(name) if name else None)
+        scored = pin_score.score(
+            commission=commission, rating=snap.rating, sales_volume=snap.sales_volume,
+            price=snap.price, original_price=snap.original_price, niche=niche,
+        )
+        choices.append(PinChoice(product, snap, commission, scored.score, scored.priority))
+    choices.sort(key=lambda c: (not c.priority, -c.score, c.product.id))
+    return choices, dropped
+
+
 def generate_daily_package(
     db: Session,
     adapter: MarketplaceAdapter,
@@ -437,18 +526,23 @@ def generate_daily_package(
     # Marca no título e preço alto ficam de fora (pedido do operador, 12/11/2026): marca atrai
     # réplica e ticket alto converte pouco em pin orgânico. O filtro vem ANTES do corte por
     # `count`, senão um topo de ranking só de marcas esvaziaria o pacote.
+    choices, dropped = choose_for_pin(
+        db, adapter, now, min_days_between=min_days_between, max_price=max_price
+    )
+    result.excluded_brand = dropped["marca"]
+    result.excluded_price = dropped["preco_acima_do_teto"]
+    if not choices:
+        result.warnings.append(
+            "nenhum produto passou nos critérios do Pin do dia (comissão estimada >= "
+            f"R$ {pin_score.MIN_COMMISSION}, nota >= {pin_score.MIN_RATING}, sem marca, "
+            f"sem repetir nos últimos {min_days_between} dias); não afrouxei nada. "
+            f"Descartados por filtro: {dropped}"
+        )
     attempts = 0
-    for product in _eligible(db, adapter, now, min_days_between=min_days_between):
+    for choice in choices:
         if result.created >= count or attempts >= count * 4:
             break
-        if brand_risk.brands_in(product.title):
-            result.excluded_brand += 1
-            continue
-        snapshot = latest_snapshot(db, product.id)
-        price = snapshot.price if snapshot is not None else None
-        if max_price and (price is None or price > max_price):
-            result.excluded_price += 1
-            continue
+        product, snapshot = choice.product, choice.snapshot
         attempts += 1
         facts = _facts(product, snapshot)
 
@@ -545,6 +639,11 @@ def generate_daily_package(
         if product.image_url:
             message += f"\n\n*Imagem (salve e envie no pin):*\n{product.image_url}"
         message += f"\n\n*Roteiro de vídeo (opcional, 15 s):*\n{_video_script(facts)}"
+        logger.info(
+            "pin_selected product=%s price=%s rate=%s commission=%s score=%s priority=%s title=%r",
+            product.id, snapshot.price, snapshot.commission_rate, choice.commission,
+            choice.score, choice.priority, title,
+        )
         result.created += 1
         result.llm_used += generated_by != "template"
         result.template_used += generated_by == "template"
@@ -558,7 +657,8 @@ def generate_daily_package(
                 "tracked_url": tracked_url, "ads_url": ads_url, "title": title,
                 "description": description,
                 "board": board, "video_script": _video_script(facts),
-                "price": None if price is None else float(price),
+                "price": float(snapshot.price),
+                "commission": float(choice.commission), "score": choice.score,
                 "sales_volume": snapshot.sales_volume if snapshot is not None else None,
                 "rating": (
                     float(snapshot.rating)

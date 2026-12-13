@@ -325,7 +325,9 @@ WORKFLOWS["04_content_package"] = build(
             " + ' (os pins estão em Pins do dia, no painel)'"
             " : '')"
             " + ((($json.summary && $json.summary.created) || 0) === 0"
-            " ? ' — os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)'"
+            " ? ' — ' + (($json.warnings || []).length"
+            " ? $json.warnings.join(' ')"
+            " : 'os produtos aptos já entraram em pacote nos últimos dias (intervalo entre repetições)')"
             " : ''))",
         ),
         # A publicação NÃO fica aqui: ela exige autonomia 4 e só leva ao ar o que uma pessoa

@@ -144,8 +144,8 @@ class Settings(BaseSettings):
     # Dias mínimos até o mesmo produto voltar a ganhar pacote (0 = só não repete no mesmo dia).
     # Teto de preço do produto no pacote diário (R$). Acima dele o item não entra: ticket alto
     # converte pouco em pin orgânico. 0 desliga o teto. Produto com marca no título nunca entra.
-    content_max_price: Decimal = Field(default=Decimal("300"), ge=0)
-    content_min_days_between: int = Field(default=7, ge=0, le=60)
+    content_max_price: Decimal = Field(default=Decimal("400"), ge=0)
+    content_min_days_between: int = Field(default=30, ge=0, le=60)
     gemini_api_key: str = ""
 
     # ---------- Shopee ----------

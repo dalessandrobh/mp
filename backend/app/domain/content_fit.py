@@ -35,6 +35,7 @@ PREFERRED_CATEGORIES = frozenset(
         "Pet Shop",
         "Hobbies e Colecionáveis",
         "Papelaria e Escritório",
+        "Esportes e Lazer",  # pesca e camping vivem aqui
     )
 )
 
