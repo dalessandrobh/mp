@@ -418,3 +418,14 @@ export type PinCard = {
 export const getPins = () => apiGet<{ items: PinCard[]; pending: number }>("/pins/today");
 export const markPinPosted = (creativeId: number) =>
   apiPost<{ creative_id: number; marked: boolean }>(`/pins/${creativeId}/posted`);
+
+export type AmazonPinsResult = {
+  written: number;
+  duplicates: number;
+  errors: string[];
+  sheet_error: string | null;
+  preview: { title: string; description: string; board: string; link: string }[];
+};
+
+export const sendAmazonPins = (text: string, write: boolean) =>
+  apiPost<AmazonPinsResult>("/amazon/pins", { text, write });

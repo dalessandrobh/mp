@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { NavLink, Route, Routes } from "react-router-dom";
 
 import LinksPage from "./features/links/LinksPage";
+import AmazonPage from "./features/amazon/AmazonPage";
 import PinsPage from "./features/pins/PinsPage";
 import LoginPage from "./features/auth/LoginPage";
 import CampaignsPage from "./features/campaigns/CampaignsPage";
@@ -23,6 +24,7 @@ const NAV = [
   { to: "/intelligence", label: "Inteligência" },
   { to: "/publicacao", label: "Publicação" },
   { to: "/pins", label: "Pins do dia" },
+  { to: "/amazon", label: "Amazon" },
   { to: "/links", label: "Links" },
   { to: "/campaigns", label: "Campanhas" },
   { to: "/config", label: "Parâmetros" },
@@ -87,6 +89,7 @@ export default function App() {
           <Route path="/intelligence" element={<IntelligencePage />} />
           <Route path="/publicacao" element={<PublishingPage />} />
           <Route path="/pins" element={<PinsPage />} />
+          <Route path="/amazon" element={<AmazonPage />} />
           <Route path="/links" element={<LinksPage />} />
           <Route path="/config" element={<ParametersPage />} />
           <Route path="/campaigns" element={<CampaignsPage />} />

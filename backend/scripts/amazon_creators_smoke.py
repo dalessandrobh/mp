@@ -8,7 +8,6 @@ Nunca imprime o segredo nem o token. Resultado esperado hoje, sem vendas qualifi
 HTTP 403 com reason AssociateNotEligible (credencial boa, conta ainda sem acesso aos dados).
 """
 
-import json
 import re
 import sys
 
@@ -26,10 +25,11 @@ MARKETPLACE = "www.amazon.com.br"
 
 def load(path: str) -> dict[str, str]:
     values = {}
-    for line in open(path, encoding="utf-8"):
-        if "=" in line and not line.lstrip().startswith("#"):
-            key, _, value = line.partition("=")
-            values[key.strip()] = value.strip().strip('"').strip("'")
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, _, value = line.partition("=")
+                values[key.strip()] = value.strip().strip('"').strip("'")
     return values
 
 

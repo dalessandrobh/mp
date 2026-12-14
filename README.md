@@ -105,3 +105,16 @@ certificado.
 As tabelas ficam num banco `mp` dedicado, e não no banco `postgres` do
 Supabase — assim o PostgREST não tem como publicá-las, já que ele só enxerga o
 banco ao qual se conecta.
+
+## Pins da Amazon (Fase 1, sem API)
+
+A Creators API da Amazon só libera os dados de produto com 10 vendas qualificadas em 30 dias, então
+a Fase 1 não usa API: no painel, página **Amazon**, você cola uma linha por produto
+(`ASIN ou link | título | quadro | frase opcional`). O MP monta o link com a sua tag
+(`https://www.amazon.com.br/dp/<ASIN>?tag=<AMAZON_PARTNER_TAG>`), escreve a descrição com a frase de
+divulgação da Amazon (sem preço) e grava na aba `GOOGLE_SHEETS_AMAZON_TAB` da mesma planilha, com
+Status "Pendente". Só anexa, não mexe no cabeçalho e não repete um link dos últimos 30 dias. A aba
+precisa existir, com o mesmo cabeçalho A–K da aba da Shopee, e compartilhada com a conta de serviço.
+
+`backend/scripts/amazon_creators_smoke.py` testa a credencial da Creators API e a elegibilidade
+(só leitura): com zero vendas o resultado esperado é `AssociateNotEligible`.

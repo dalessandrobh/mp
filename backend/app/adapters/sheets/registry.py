@@ -2,7 +2,7 @@ from app.adapters.sheets.google_sheets import GoogleSheets, SheetsError, credent
 from app.core.config import Settings
 
 
-def get_pin_sheet(settings: Settings) -> GoogleSheets | None:
+def get_pin_sheet(settings: Settings, *, tab: str | None = None) -> GoogleSheets | None:
     """A planilha "Pins do dia", ou None quando a entrega por planilha não está configurada.
 
     Configurada = ID da planilha + credencial. Credencial presente com ID vazio (ou o
@@ -27,6 +27,11 @@ def get_pin_sheet(settings: Settings) -> GoogleSheets | None:
     )
     return GoogleSheets(
         spreadsheet_id=settings.google_sheets_spreadsheet_id,
-        tab=settings.google_sheets_tab,
+        tab=tab or settings.google_sheets_tab,
         info=info,
     )
+
+
+def get_amazon_sheet(settings: Settings) -> GoogleSheets | None:
+    """A aba da Amazon da mesma planilha (mesma credencial)."""
+    return get_pin_sheet(settings, tab=settings.google_sheets_amazon_tab)

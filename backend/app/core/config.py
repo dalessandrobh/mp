@@ -100,6 +100,10 @@ class Settings(BaseSettings):
     # serviço: ou o JSON inteiro numa variável, ou o caminho de um arquivo fora do git.
     google_sheets_spreadsheet_id: str = ""
     google_sheets_tab: str = "Página1"
+    # Aba da Amazon (Fase 1, sem API): mesmo cabeçalho de A a K da aba da Shopee.
+    google_sheets_amazon_tab: str = "Amazon"
+    # ID de associado (tag) usado nos links da Amazon, ex.: nome-20.
+    amazon_partner_tag: str = ""
     google_service_account_json: SecretStr = SecretStr("")
     google_service_account_file: str = ""
 
