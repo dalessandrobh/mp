@@ -26,6 +26,7 @@ from app.schemas.runs import RejectRequest, ReviewRequest, RunResponse
 from app.services import (
     daily_report,
     decision_engine,
+    earnings_service,
     execution_service,
     portfolio_service,
     risk_service,
@@ -206,6 +207,26 @@ def performance_summary(days: int = 7, db: Session = Depends(get_db)) -> dict:
         "profit": _num(formulas.profit(revenue, spend)) if measured else None,
         "roi": _num(formulas.roi(revenue, spend)) if measured else None,
         "settled_rows": sum(r.settlement is SettlementStatus.SETTLED for r in rows),
+    }
+
+
+@router.get("/performance/earnings", dependencies=[Depends(require_reader)])
+def performance_earnings(days: int = 30, db: Session = Depends(get_db)) -> dict:
+    """Pedidos e comissão por dia, com ou sem origem (sub_id). Dia sem dado sai null, nunca 0."""
+    today = datetime.now(earnings_service.TZ).date()
+    rows = earnings_service.daily(db, days=days, today=today)
+    return {
+        "items": [
+            {
+                "date": r.date, "clicks": r.clicks, "orders": r.orders,
+                "order_value": _num(r.order_value),
+                "commission_estimated": _num(r.commission_estimated),
+                "commission_settled": _num(r.commission_settled),
+                "commission_unattributed": _num(r.commission_unattributed),
+                "ad_spend": _num(r.ad_spend), "roi": _num(r.roi), "covered": r.covered,
+            }
+            for r in rows
+        ]
     }
 
 

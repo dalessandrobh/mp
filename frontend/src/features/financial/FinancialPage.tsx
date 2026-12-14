@@ -5,7 +5,14 @@ import ColumnChart from "../../components/ColumnChart";
 import LineChart from "../../components/LineChart";
 import Stat from "../../components/Stat";
 import { SettlementLabel } from "../../components/Badge";
-import { getDaily, getSummary, type DailyRow, type Settlement } from "../../lib/api";
+import {
+  getDaily,
+  getEarnings,
+  getSummary,
+  type DailyRow,
+  type EarningsDay,
+  type Settlement,
+} from "../../lib/api";
 import { MISSING, integer, money, num, roiPct, shortDate } from "../../lib/format";
 
 const RANGES = [7, 30, 90] as const;
@@ -60,6 +67,8 @@ export default function FinancialPage() {
     queryFn: () => getDaily(days),
     placeholderData: (previous) => previous, // refetch mantém o quadro, sem pular o layout
   });
+
+  const earnings = useQuery({ queryKey: ["earnings", days], queryFn: () => getEarnings(days) });
 
   const series = useMemo(() => aggregate(daily.data?.items ?? []), [daily.data]);
   const dates = series.map((d) => d.date);
@@ -117,6 +126,8 @@ export default function FinancialPage() {
           hint="Só dado liquidado autoriza cortar produto"
         />
       </section>
+
+      <EarningsTable rows={earnings.data?.items ?? []} failed={earnings.isError} />
 
       <section className="rounded-lg border border-slate-800 bg-[var(--chart-surface)] p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -219,6 +230,66 @@ function DayTable({ days }: { days: Day[] }) {
         </tbody>
       </table>
     </div>
+  );
+}
+
+// Pedidos e comissão por dia, direto do relatório da Shopee, com ou sem origem (sub_id).
+// Dia que nenhum sync cobriu aparece como "sem dado", nunca como R$ 0,00.
+function EarningsTable({ rows, failed }: { rows: EarningsDay[]; failed: boolean }) {
+  if (failed) return <ErrorBox what="os pedidos por dia" />;
+  const covered = rows.filter((r) => r.covered);
+  const total = covered.reduce((a, r) => a + (num(r.commission_estimated) ?? 0), 0);
+  const orphan = covered.reduce((a, r) => a + (num(r.commission_unattributed) ?? 0), 0);
+  const orders = covered.reduce((a, r) => a + (r.orders ?? 0), 0);
+  const cell = (v: string | number | null, fmt: (n: number) => string) =>
+    v === null || v === undefined ? "sem dado" : fmt(typeof v === "string" ? Number(v) : v);
+
+  return (
+    <section className="rounded-lg border border-slate-800 bg-[var(--chart-surface)] p-4">
+      <h2 className="text-sm font-semibold text-slate-200">Pedidos e comissão por dia</h2>
+      <p className="mb-3 text-xs text-slate-500">
+        Vem do relatório de conversão da Shopee. Comissão estimada ainda pode mudar; a liquidada é a
+        final. &quot;Sem origem&quot; = pedido de um link sem sub_id (gerado direto no app da
+        Shopee): ele é seu, mas o MP não sabe de qual pin veio. &quot;sem dado&quot; = nenhum sync
+        cobriu o dia.
+      </p>
+      <p className="mb-3 text-sm text-slate-300">
+        No período: <strong>{orders}</strong> pedido(s), comissão estimada{" "}
+        <strong>{money(total)}</strong>, dos quais {money(orphan)} sem origem.
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
+            <tr>
+              <th className="py-1.5">Dia</th>
+              <th className="py-1.5 text-right">Cliques</th>
+              <th className="py-1.5 text-right">Pedidos</th>
+              <th className="py-1.5 text-right">Valor</th>
+              <th className="py-1.5 text-right">Comissão est.</th>
+              <th className="py-1.5 text-right">Liquidada</th>
+              <th className="py-1.5 text-right">Sem origem</th>
+              <th className="py-1.5 text-right">Gasto</th>
+              <th className="py-1.5 text-right">ROI</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.date} className="border-t border-slate-800/70 tabular-nums">
+                <td className="py-1.5 text-slate-300">{shortDate(r.date)}</td>
+                <td className="py-1.5 text-right">{cell(r.clicks, integer)}</td>
+                <td className="py-1.5 text-right">{cell(r.orders, integer)}</td>
+                <td className="py-1.5 text-right">{cell(r.order_value, money)}</td>
+                <td className="py-1.5 text-right">{cell(r.commission_estimated, money)}</td>
+                <td className="py-1.5 text-right">{cell(r.commission_settled, money)}</td>
+                <td className="py-1.5 text-right">{cell(r.commission_unattributed, money)}</td>
+                <td className="py-1.5 text-right">{r.ad_spend === null ? MISSING : money(r.ad_spend)}</td>
+                <td className="py-1.5 text-right">{roiPct(num(r.roi))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

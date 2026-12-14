@@ -429,3 +429,19 @@ export type AmazonPinsResult = {
 
 export const sendAmazonPins = (text: string, write: boolean) =>
   apiPost<AmazonPinsResult>("/amazon/pins", { text, write });
+
+export type EarningsDay = {
+  date: string;
+  clicks: number | null;
+  orders: number | null;
+  order_value: string | null;
+  commission_estimated: string | null;
+  commission_settled: string | null;
+  commission_unattributed: string | null;
+  ad_spend: string | null;
+  roi: string | null;
+  covered: boolean;
+};
+
+export const getEarnings = (days: number) =>
+  apiGet<{ items: EarningsDay[] }>(`/performance/earnings?days=${days}`);
