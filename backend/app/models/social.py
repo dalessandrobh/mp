@@ -14,7 +14,16 @@ falta) vai para o log e para o alerta.
 
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Text, UniqueConstraint, func
+from sqlalchemy import (
+    BigInteger,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -98,4 +107,26 @@ class OauthToken(Base):
     scope: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class PinSheetState(Base):
+    """Espelho (mutável) do que a planilha diz de cada pin: o MP só LÊ a planilha.
+
+    A planilha é preenchida por outra pessoa/automação (Status e Link do pin publicado). Este
+    espelho guarda a última leitura para o painel mostrar o mesmo status e o link publicado,
+    sem o MP nunca editar linha da planilha. O status do pin NÃO é decidido aqui: ver
+    `pin_status_service`, que combina post, decisão e este espelho numa regra só.
+    """
+
+    __tablename__ = "pin_sheet_state"
+
+    creative_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("creatives.id"), primary_key=True
+    )
+    row_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    sheet_status: Mapped[str] = mapped_column(Text, nullable=False)
+    post_url: Mapped[str | None] = mapped_column(Text)
+    synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )

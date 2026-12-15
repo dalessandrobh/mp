@@ -12,12 +12,13 @@ import { dateTime, money } from "../../lib/format";
 
 // Pílula = ícone + rótulo: a cor sozinha não pode carregar o significado.
 const STATUS: Record<PublishStatus, { label: string; tone: "neutral" | "warn" | "info" }> = {
-  PENDING: { label: "◔ Aguardando você", tone: "warn" },
-  APPROVED: { label: "✓ Aprovado · sai na próxima hora", tone: "info" },
+  PENDING: { label: "◔ Pendente · aguarda você", tone: "warn" },
+  APPROVED: { label: "✓ Aprovado", tone: "info" },
   REJECTED: { label: "✕ Rejeitado", tone: "neutral" },
   PUBLISHED: { label: "● Publicado", tone: "neutral" },
-  BLOCKED: { label: "⊘ Barrado por risco", tone: "warn" },
-  FAILED: { label: "! Recusado pelo Pinterest", tone: "warn" },
+  BLOCKED: { label: "! Erro · barrado por risco", tone: "warn" },
+  FAILED: { label: "! Erro · recusado pelo Pinterest", tone: "warn" },
+  SHEET_ERROR: { label: "! Erro · a planilha marcou erro", tone: "warn" },
 };
 
 const FILTERS = [
@@ -33,7 +34,7 @@ const matches = (filter: FilterKey, status: PublishStatus) =>
   filter === "ALL"
     ? true
     : filter === "DONE"
-      ? status === "PUBLISHED" || status === "BLOCKED" || status === "FAILED"
+      ? status === "PUBLISHED" || status === "BLOCKED" || status === "FAILED" || status === "SHEET_ERROR"
       : status === filter;
 
 // Só dá para decidir o que ainda não saiu e não foi barrado por risco.
@@ -192,6 +193,12 @@ export default function PublishingPage() {
                     )}
                     <span className="text-xs text-slate-600">{dateTime(i.created_at)}</span>
                   </div>
+                  {i.sheet_note && <p className="text-xs text-amber-300">Planilha: {i.sheet_note}.</p>}
+                  {i.post_url && (
+                    <a href={i.post_url} target="_blank" rel="noopener noreferrer" className="text-xs text-sky-400 underline">
+                      Ver pin publicado
+                    </a>
+                  )}
                   <h2 className="truncate text-sm font-medium text-slate-100" title={i.title ?? ""}>
                     {i.title ?? `Produto ${i.product_id}`}
                   </h2>

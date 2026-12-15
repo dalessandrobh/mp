@@ -29,7 +29,7 @@ from app.core.exceptions import DomainError, NotFound
 from app.domain import brand_risk
 from app.models.catalog import Product
 from app.models.content import Creative
-from app.models.social import PublishApproval, SocialPost
+from app.models.social import PinSheetState, PublishApproval, SocialPost
 from app.services import risk_service
 from app.services._funnel_queries import latest_snapshot
 from app.services.content_service import FORMAT, TZ
@@ -42,6 +42,7 @@ from app.services.publishing_constants import (
 
 # Estados mostrados na fila. PENDING = sem decisão; os demais vêm da decisão ou do post.
 PENDING = "PENDING"
+SHEET_ERROR = "SHEET_ERROR"  # a planilha marcou Erro: a automação não conseguiu publicar
 
 
 @dataclass(frozen=True)
@@ -108,13 +109,24 @@ def _posts_by_creative(db: Session, *, channel: str, creative_ids: list[int]) ->
     )
 
 
+def _sheet_errors(db: Session, creative_ids: list[int]) -> set[int]:
+    """Pins que a planilha marca como Erro (a automação que publica não conseguiu)."""
+    if not creative_ids:
+        return set()
+    return set(db.execute(
+        select(PinSheetState.creative_id).where(
+            PinSheetState.creative_id.in_(creative_ids), PinSheetState.sheet_status == "ERRO")
+    ).scalars())
+
+
 def awaiting_count(db: Session, *, channel: str = CHANNEL, now: datetime | None = None) -> int:
     """Criativos que ainda esperam uma decisão (sem decisão e sem post)."""
     now = now or datetime.now(UTC)
     ids = [c.id for c in candidates(db, now=now)]
     decided = latest_decisions(db, channel=channel, creative_ids=ids)
     posted = _posts_by_creative(db, channel=channel, creative_ids=ids)
-    return sum(1 for i in ids if i not in decided and i not in posted)
+    failed = _sheet_errors(db, ids)
+    return sum(1 for i in ids if i not in decided and i not in posted and i not in failed)
 
 
 def queue(
@@ -130,6 +142,7 @@ def queue(
     ids = [c.id for c in creatives]
     decided = latest_decisions(db, channel=channel, creative_ids=ids)
     posted = _posts_by_creative(db, channel=channel, creative_ids=ids)
+    failed = _sheet_errors(db, ids)
 
     items: list[QueueItem] = []
     for creative in creatives:
@@ -148,7 +161,9 @@ def queue(
             )
         )
         # O post, quando existe, é fato consumado e prevalece sobre a decisão.
-        status = posted.get(creative.id) or decided.get(creative.id) or PENDING
+        status = posted.get(creative.id) or (
+            SHEET_ERROR if creative.id in failed else None
+        ) or decided.get(creative.id) or PENDING
         items.append(
             QueueItem(
                 creative_id=creative.id,

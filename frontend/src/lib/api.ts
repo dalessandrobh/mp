@@ -220,7 +220,10 @@ export type PublishStatus =
   | "REJECTED"
   | "PUBLISHED"
   | "BLOCKED"
-  | "FAILED";
+  | "FAILED"
+  | "SHEET_ERROR";
+
+export type UnifiedStatus = "PENDENTE" | "APROVADO" | "PUBLICADO" | "ERRO" | "REJEITADO";
 
 export type QueueItem = {
   creative_id: number;
@@ -235,6 +238,10 @@ export type QueueItem = {
   status: PublishStatus;
   risk_blocked: boolean;
   risk_reason: string | null;
+  unified_status: UnifiedStatus;
+  unified_label: string;
+  post_url: string | null;
+  sheet_note: string | null;
 };
 
 export type PublishingQueue = { window_days: number; awaiting: number; items: QueueItem[] };
@@ -419,9 +426,15 @@ export type PinCard = {
   pin_it_url: string;
   posted: boolean;
   created_at: string;
+  unified_status: UnifiedStatus;
+  unified_label: string;
+  post_url: string | null;
+  sheet_note: string | null;
 };
 
 export const getPins = () => apiGet<{ items: PinCard[]; pending: number }>("/pins/today");
+export const syncPinsSheet = () =>
+  apiPost<{ rows: number; matched: number; approved: number; published: number; unmatched: number; warnings: string[]; error: string | null }>("/pins/sync-sheet");
 export const markPinPosted = (creativeId: number) =>
   apiPost<{ creative_id: number; marked: boolean }>(`/pins/${creativeId}/posted`);
 

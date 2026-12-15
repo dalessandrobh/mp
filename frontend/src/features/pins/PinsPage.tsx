@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getPins, markPinPosted, type PinCard } from "../../lib/api";
+import { getPins, markPinPosted, syncPinsSheet, type PinCard } from "../../lib/api";
 
 // Campo com o texto já selecionável de uma vez (um toque seleciona tudo) e botão de copiar.
 function CopyField({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
@@ -54,7 +54,13 @@ function PinItem({ pin, onPosted }: { pin: PinCard; onPosted: () => void }) {
         />
         <div className="min-w-0 flex-1 space-y-2">
           <div className="text-xs text-slate-400">
-            {pin.posted ? "✓ Postado" : "◔ Falta postar"}
+            {pin.posted ? "●" : "◔"} <strong>{pin.unified_label}</strong>
+            {pin.sheet_note && <span className="ml-2 text-amber-300">· planilha: {pin.sheet_note}</span>}
+            {pin.post_url && (
+              <a href={pin.post_url} target="_blank" rel="noopener noreferrer" className="ml-2 text-sky-400 underline">
+                ver pin
+              </a>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             <a
@@ -106,6 +112,10 @@ function PinItem({ pin, onPosted }: { pin: PinCard; onPosted: () => void }) {
 export default function PinsPage() {
   const queryClient = useQueryClient();
   const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
+  const sync = useMutation({
+    mutationFn: syncPinsSheet,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["pins"] }),
+  });
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -131,6 +141,24 @@ export default function PinsPage() {
             {pins.data.pending} {pins.data.pending === 1 ? "pin falta" : "pins faltam"} postar
             (últimos 3 dias).
           </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => sync.mutate()}
+              disabled={sync.isPending}
+              className="rounded border border-slate-600 px-3 py-1.5 text-sm text-slate-200 disabled:opacity-50"
+            >
+              {sync.isPending ? "Lendo a planilha…" : "Sincronizar com a planilha"}
+            </button>
+            {sync.data && (
+              <span className="text-xs text-slate-400">
+                {sync.data.error
+                  ? sync.data.error
+                  : `${sync.data.matched} linha(s) casadas, ${sync.data.published} publicada(s) novas, ${sync.data.approved} aprovada(s) novas`}
+              </span>
+            )}
+            {sync.isError && <span className="text-xs text-amber-200">{(sync.error as Error).message}</span>}
+          </div>
           {pins.data.items.length === 0 && (
             <p className="text-sm text-slate-400">
               Nenhum pin gerado ainda. O pacote sai às 06:00.

@@ -7,7 +7,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import DomainError
 from app.core.security import require_dashboard_user
 from app.db.session import get_db
-from app.services import pin_service
+from app.services import pin_service, pin_status_service
 
 router = APIRouter(prefix="/pins", tags=["pins"])
 
@@ -20,7 +20,9 @@ def pins_today(
 ) -> dict:
     if not settings.public_base:
         raise DomainError("PUBLIC_BASE_URL não configurada: sem ela o pin não tem link nem imagem")
+    pin_status_service.maybe_sync(db, settings)
     cards = pin_service.recent(db, public_base=settings.public_base)
+    unified = pin_status_service.states(db, [c.creative_id for c in cards])
     return {
         "items": [
             {
@@ -28,11 +30,30 @@ def pins_today(
                 "board": c.board, "description": c.description, "link": c.link,
                 "image_url": c.image_url, "pin_it_url": c.pin_it_url, "posted": c.posted,
                 "created_at": c.created_at.isoformat(),
+                "unified_status": unified[c.creative_id].code,
+                "unified_label": unified[c.creative_id].label,
+                "post_url": unified[c.creative_id].post_url,
+                "sheet_note": unified[c.creative_id].note,
             }
             for c in cards
         ],
         "pending": sum(1 for c in cards if not c.posted),
     }
+
+
+@router.post("/sync-sheet")
+def sync_sheet(
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    _user: str = Depends(require_dashboard_user),
+) -> dict:
+    """Lê a planilha agora. O MP só lê: nenhuma linha dela é editada."""
+    result = pin_status_service.maybe_sync(db, settings, force=True)
+    if result is None:
+        raise DomainError("planilha não configurada ou indisponível")
+    return {"rows": result.rows, "matched": result.matched, "approved": result.approved,
+            "published": result.published, "unmatched": result.unmatched,
+            "warnings": result.warnings, "error": result.error}
 
 
 @router.post("/{creative_id}/posted")

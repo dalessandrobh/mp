@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from app.core.config import Settings, get_settings
 from app.core.security import require_dashboard_user
 from app.db.session import get_db
-from app.services import approval_service
+from app.services import approval_service, pin_status_service
 from app.services.publishing_constants import WINDOW_DAYS
 
 router = APIRouter(prefix="/publishing", tags=["publishing"])
@@ -32,11 +32,14 @@ def get_queue(
     settings: Settings = Depends(get_settings),
     _user: str = Depends(require_dashboard_user),
 ) -> dict:
+    # Lê a planilha (no máximo 1x/min) para o painel mostrar o mesmo status dela.
+    pin_status_service.maybe_sync(db, settings)
     items = approval_service.queue(
         db,
         price_ceiling=float(settings.publish_price_ceiling),
         brand_categories=settings.brand_categories,
     )
+    unified = pin_status_service.states(db, [i.creative_id for i in items])
     return {
         "window_days": WINDOW_DAYS,
         "awaiting": sum(1 for i in items if i.status == approval_service.PENDING),
@@ -44,6 +47,10 @@ def get_queue(
             {
                 **{k: v for k, v in i.__dict__.items() if k != "created_at"},
                 "created_at": i.created_at,
+                "unified_status": unified[i.creative_id].code,
+                "unified_label": unified[i.creative_id].label,
+                "post_url": unified[i.creative_id].post_url,
+                "sheet_note": unified[i.creative_id].note,
             }
             for i in items
         ],
