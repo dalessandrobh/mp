@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     exploration_percentage: int = Field(default=30, ge=0, le=100)
     # Fatia máxima do portfólio que uma única categoria nível 1 pode ocupar.
     max_category_share_pct: int = Field(default=40, ge=1, le=100)
+    no_data_review_days: int = Field(default=14, ge=1, le=365)
 
     # ---------- Varredura de comissão alta ----------
     # Quantos itens por categoria a varredura por preço decrescente lê (teto da API: 500).

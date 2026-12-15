@@ -31,6 +31,8 @@ class PortfolioParams:
     min_impressions_for_decision: int
     min_test_duration_days: int
     max_category_share_pct: int = 40
+    # Dias de teste sem NENHUM dado até o MP recomendar revisão (nunca corta sozinho).
+    no_data_review_days: int = 14
 
 
 def load_params(db: Session, settings: Settings) -> PortfolioParams:
@@ -62,6 +64,9 @@ def load_params(db: Session, settings: Settings) -> PortfolioParams:
         ),
         max_category_share_pct=config_params.get_int(
             db, "MAX_CATEGORY_SHARE_PCT", settings.max_category_share_pct
+        ),
+        no_data_review_days=config_params.get_int(
+            db, "NO_DATA_REVIEW_DAYS", settings.no_data_review_days
         ),
     )
 

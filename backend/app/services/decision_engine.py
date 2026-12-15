@@ -100,6 +100,9 @@ class EntryEvaluation:
     zone: Zone
     diagnosis: Diagnosis | None
     data_used: dict
+    days_in_test: int = 0
+    last_update: datetime | None = None
+    no_data_reason: str | None = None
 
 
 def evaluate_entry(
@@ -138,7 +141,18 @@ def evaluate_entry(
     )
     ctr = formulas.ctr(agg.clicks, agg.impressions)
     cvr = formulas.cvr(agg.conversions, agg.clicks)
+    reason = (
+        zones.no_data_reason(
+            rows=len(rows), clicks=agg.clicks,
+            revenue_data_available=agg.revenue_data_available, has_roi=roi is not None,
+        )
+        if zone is Zone.NO_DATA
+        else None
+    )
     return EntryEvaluation(
+        days_in_test=(today - entry.entered_at.date()).days,
+        last_update=max((r.computed_at for r in rows), default=None),
+        no_data_reason=reason,
         zone=zone,
         diagnosis=zones.diagnose(ctr=ctr, cvr=cvr, roi=roi)
         if zone is Zone.UNDERPERFORMER
@@ -223,6 +237,28 @@ def analyze(
                         "data_used": evaluation.data_used,
                     },
                 )
+            continue
+
+        # Teste parado sem dado há tempo demais: o MP pede REVISÃO ao dono. Não corta, não troca
+        # e não mexe no portfólio (ação informativa: a execução ignora). O dono decide.
+        if (
+            evaluation.zone is Zone.NO_DATA
+            and evaluation.days_in_test >= params.no_data_review_days
+        ):
+            recommend(
+                DecisionType.NO_ACTION,
+                "product",
+                str(entry.product_id),
+                {
+                    "action": "REVIEW_NO_DATA",
+                    "what": (
+                        f"revisar: {evaluation.days_in_test} dias em teste sem dado "
+                        f"(limite {params.no_data_review_days})"
+                    ),
+                    "why": evaluation.no_data_reason or "sem dado para decidir",
+                    "data_used": evaluation.data_used,
+                },
+            )
             continue
 
         if evaluation.zone is not Zone.UNDERPERFORMER:

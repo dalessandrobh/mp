@@ -59,11 +59,18 @@ def get_portfolio(
                 "roi": evaluation.data_used["roi"],
                 "settlement": evaluation.data_used["settlement"],
                 "clicks": evaluation.data_used["clicks"],
+                "days_in_test": evaluation.days_in_test,
+                "last_update": evaluation.last_update,
+                "no_data_reason": evaluation.no_data_reason,
+                # Pedido de revisão ao dono: o MP só sinaliza, nunca corta.
+                "needs_review": evaluation.zone.value == "NO_DATA"
+                and evaluation.days_in_test >= params.no_data_review_days,
             }
         )
     return {
         "active_count": len(entries),
         "total_daily_budget": str(sum((e.allocated_daily_budget for e in entries), Decimal(0))),
+        "no_data_review_days": params.no_data_review_days,
         "items": items,
     }
 

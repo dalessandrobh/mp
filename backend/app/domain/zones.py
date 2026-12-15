@@ -83,3 +83,24 @@ def diagnose(
     if cvr < CVR_GOOD:
         return Diagnosis.OFFER_WEAK
     return Diagnosis.COMMISSION_INSUFFICIENT
+
+
+def no_data_reason(
+    *, rows: int, clicks: int | None, revenue_data_available: bool, has_roi: bool
+) -> str | None:
+    """Por que o produto está em NO_DATA, em português. None se o motor tem o que precisa."""
+    if rows == 0:
+        return (
+            "Nenhum sync de desempenho gravou este produto desde que entrou no teste: "
+            "não há cliques nem pedidos medidos."
+        )
+    if clicks is None:
+        return "Há linhas de desempenho, mas sem cliques medidos (anúncio em modo de teste)."
+    if not revenue_data_available:
+        return (
+            "Há cliques, mas a comissão ainda não foi medida: o relatório da Shopee não "
+            "cobriu estes dias ou não trouxe venda deste produto."
+        )
+    if not has_roi:
+        return "Falta o custo do anúncio medido, então o ROI não pode ser calculado."
+    return None

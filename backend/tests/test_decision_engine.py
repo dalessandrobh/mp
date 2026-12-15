@@ -193,3 +193,47 @@ def test_analyze_endpoint_real_run_lists_pending_recommendations(client, db, can
 
     assert len(body["items"]) >= 3
     assert all(item["rationale"].get("engine_version") for item in body["items"])
+
+
+def test_no_data_test_older_than_limit_asks_review_and_never_cuts(db: Session, candidates):
+    from app.domain.zones import no_data_reason
+    from app.models.catalog import Product
+    from app.services import execution_service
+    from app.services.execution_service import ExecutionContext, ExecutionStatus
+    product = db.execute(select(Product).limit(1)).scalar_one()
+    _enter_portfolio(db, product, days_ago=20)          # 20 dias sem nenhuma linha de desempenho
+    entry = db.execute(select(PortfolioProduct).where(
+        PortfolioProduct.product_id == product.id)).scalar_one()
+
+    ev = decision_engine.evaluate_entry(db, entry, PARAMS)
+    assert ev.zone.value == "NO_DATA" and ev.days_in_test >= 20
+    assert ev.last_update is None                        # nunca atualizado
+    assert "Nenhum sync" in ev.no_data_reason
+
+    decision_engine.analyze(db, PARAMS)
+    rec = db.execute(select(AiRecommendation).where(
+        AiRecommendation.subject_id == str(product.id),
+        AiRecommendation.decision_type == DecisionType.NO_ACTION)).scalar_one()
+    assert rec.rationale["action"] == "REVIEW_NO_DATA"
+    assert "20 dias" in rec.rationale["what"]
+
+    # Aprovar não corta: a execução trata como informativa e o produto segue no portfólio.
+    out = execution_service.execute(db, rec, ExecutionContext(
+        params=PARAMS, guard=None, autonomy_level=4, dry_run=False, actor="human:x",
+        human_approved=True))
+    assert out.status is ExecutionStatus.SKIPPED_INFORMATIONAL
+    assert db.execute(select(PortfolioProduct).where(
+        PortfolioProduct.product_id == product.id,
+        PortfolioProduct.exited_at.is_(None))).scalar_one()
+
+    assert no_data_reason(rows=2, clicks=5, revenue_data_available=False, has_roi=False)
+    assert no_data_reason(rows=2, clicks=5, revenue_data_available=True, has_roi=True) is None
+
+
+def test_no_data_young_test_does_not_ask_review(db: Session, candidates):
+    from app.models.catalog import Product
+    product = db.execute(select(Product).limit(1)).scalar_one()
+    _enter_portfolio(db, product, days_ago=5)
+    decision_engine.analyze(db, PARAMS)
+    assert _count(db, AiRecommendation, AiRecommendation.subject_id == str(product.id),
+                  AiRecommendation.decision_type == DecisionType.NO_ACTION) == 0

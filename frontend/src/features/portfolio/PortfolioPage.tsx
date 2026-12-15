@@ -113,6 +113,7 @@ export default function PortfolioPage() {
                   <th className="px-2 py-3 text-right font-normal">ROI</th>
                   <th className="px-2 py-3 font-normal">Dado</th>
                   <th className="px-2 py-3 text-right font-normal">Orçamento/dia</th>
+                  <th className="px-2 py-3 font-normal">Última atualização</th>
                   <th className="px-4 py-3 font-normal">Desde</th>
                 </tr>
               </thead>
@@ -124,11 +125,29 @@ export default function PortfolioPage() {
                     </td>
                     <td className="px-2 py-3 text-slate-400">{item.state}</td>
                     <td className="px-2 py-3 text-slate-400">{TIER[item.tier]}</td>
-                    <td className="px-2 py-3"><ZoneBadge zone={item.zone} /></td>
+                    <td className="px-2 py-3">
+                      <ZoneBadge zone={item.zone} />
+                      {item.zone === "NO_DATA" && item.no_data_reason && (
+                        <p className="mt-1 max-w-[260px] whitespace-normal text-xs text-slate-500">
+                          {item.no_data_reason}
+                        </p>
+                      )}
+                      {item.needs_review && (
+                        <p className="mt-1 max-w-[260px] whitespace-normal text-xs text-amber-300">
+                          {item.days_in_test} dias sem dado (limite {portfolio.data?.no_data_review_days}):
+                          revisar com o dono. O MP não corta sozinho.
+                        </p>
+                      )}
+                    </td>
                     <td className="px-2 py-3 text-right tabular-nums">{roiPct(item.roi)}</td>
                     <td className="px-2 py-3"><SettlementLabel settlement={item.settlement} /></td>
                     <td className="px-2 py-3 text-right tabular-nums">{money(item.allocated_daily_budget)}</td>
-                    <td className="px-4 py-3 text-slate-500">{dateTime(item.entered_at)}</td>
+                    <td className="px-2 py-3 text-slate-500">
+                      {item.last_update ? dateTime(item.last_update) : "nunca atualizado"}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">
+                      {dateTime(item.entered_at)} ({item.days_in_test} d)
+                    </td>
                   </tr>
                 ))}
               </tbody>

@@ -86,11 +86,16 @@ export type PortfolioItem = {
   roi: Decimal;
   settlement: Settlement;
   clicks: number | null;
+  days_in_test: number;
+  last_update: string | null;
+  no_data_reason: string | null;
+  needs_review: boolean;
 };
 
 export type PortfolioResponse = {
   active_count: number;
   total_daily_budget: string;
+  no_data_review_days: number;
   items: PortfolioItem[];
 };
 
