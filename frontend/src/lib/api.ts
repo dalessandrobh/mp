@@ -17,7 +17,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+async function request<T>(method: "GET" | "POST" | "PUT", path: string, body?: unknown): Promise<T> {
   const token = await getAccessToken();
   const response = await fetch(`${API_BASE}${path}`, {
     method,
@@ -51,6 +51,7 @@ async function errorMessage(response: Response, path: string): Promise<string> {
 }
 
 export const apiGet = <T>(path: string) => request<T>("GET", path);
+export const apiPut = <T>(path: string, body?: unknown) => request<T>("PUT", path, body);
 export const apiPost = <T>(path: string, body?: unknown) => request<T>("POST", path, body);
 
 // ---------- tipos: espelham as respostas do backend ----------
@@ -445,3 +446,106 @@ export type EarningsDay = {
 
 export const getEarnings = (days: number) =>
   apiGet<{ items: EarningsDay[] }>(`/performance/earnings?days=${days}`);
+
+// ---------- esteira de teste paga ----------
+
+export type PaidCandidate = {
+  product_id: number;
+  title: string;
+  price: string;
+  rating: string | null;
+  sales_volume: number | null;
+  commission_pct: string | null;
+  commission: string;
+  priority: boolean;
+  in_price_range: boolean;
+  discount_pct: number | null;
+  base_score: number;
+  learning_adjust: number;
+  score: number;
+  learning_note: string | null;
+  category: string;
+  stock: string;
+  affiliate_url: string;
+  image_url: string | null;
+};
+export type PaidCandidates = {
+  candidates: PaidCandidate[];
+  total: number;
+  excluded: Record<string, number>;
+  below_floor_or_filtered: Record<string, number>;
+};
+export type PaidDaily = {
+  day: string;
+  impressions: number;
+  spend: string;
+  clicks: number;
+  sales: number;
+  real_commission: string | null;
+};
+export type PaidItem = {
+  item_id: number;
+  product_id: number;
+  title: string | null;
+  status: string;
+  started_on: string;
+  est_commission: string | null;
+  days: number;
+  impressions: number;
+  spend: string;
+  clicks: number;
+  sales: number;
+  cpc: string | null;
+  breakeven_cvr: string | null;
+  real_commission: string | null;
+  roi: string | null;
+  out_of_stock: boolean;
+  price_increased: boolean;
+  recommendation: { code: string; label: string; reason: string };
+  owner_decision: string | null;
+  decision_reason: string | null;
+  daily: PaidDaily[];
+};
+export type PaidRound = {
+  id: number;
+  name: string;
+  started_on: string;
+  ended_on: string | null;
+  status: string;
+  target_size: number;
+  items: PaidItem[];
+};
+export type PaidRoundSummary = Omit<PaidRound, "items">;
+export type PaidLearning = {
+  category: string;
+  items: number;
+  clicks: number;
+  spend: string;
+  sales: number;
+  real_commission: string;
+  roi: string | null;
+  score_adjust: number;
+  note: string;
+};
+
+export const getPaidCandidates = () => apiGet<PaidCandidates>("/paid-tests/candidates?limit=20");
+export const getPaidRounds = () => apiGet<{ rounds: PaidRoundSummary[] }>("/paid-tests/rounds");
+export const getPaidRound = (id: number) => apiGet<PaidRound>(`/paid-tests/rounds/${id}`);
+export const createPaidRound = (name: string, started_on: string) =>
+  apiPost<PaidRound>("/paid-tests/rounds", { name, started_on, target_size: 10 });
+export const addPaidItems = (id: number, product_ids: number[]) =>
+  apiPost<PaidRound>(`/paid-tests/rounds/${id}/items`, { product_ids });
+export const getPaidReplacement = (id: number) =>
+  apiGet<{ needed: number; proposed: PaidCandidate[] }>(`/paid-tests/rounds/${id}/replacement`);
+export const closePaidRound = (id: number) => apiPost<PaidRound>(`/paid-tests/rounds/${id}/close`);
+export const putPaidDaily = (itemId: number, body: Omit<PaidDaily, "spend" | "real_commission"> & {
+  spend: number;
+  real_commission: number | null;
+}) => apiPut<PaidItem>(`/paid-tests/items/${itemId}/daily`, body);
+export const putPaidFlags = (
+  itemId: number,
+  body: { out_of_stock?: boolean; price_increased?: boolean },
+) => apiPut<PaidItem>(`/paid-tests/items/${itemId}/flags`, body);
+export const decidePaidItem = (itemId: number, decision: string, reason: string) =>
+  apiPost<PaidItem>(`/paid-tests/items/${itemId}/decision`, { decision, reason });
+export const getPaidLearning = () => apiGet<{ categories: PaidLearning[] }>("/paid-tests/learning");

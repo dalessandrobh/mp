@@ -23,12 +23,16 @@ from app.models.metrics import (
     PerformanceDaily,
     PerformanceDailyRevision,
 )
+from app.models.paid_test import PaidTestDaily, PaidTestItem, PaidTestRound
 from app.models.portfolio import PortfolioProduct, PortfolioSnapshot
 from app.models.scoring import ExpectedValue, OpportunityScore, PerformanceScore
 from app.models.social import OauthToken, PublishApproval, SocialPost
 from app.models.tracking import AffiliateLink, LinkClick
 
 __all__ = [
+    "PaidTestDaily",
+    "PaidTestItem",
+    "PaidTestRound",
     "Ad",
     "AdMetricsRaw",
     "AdSet",

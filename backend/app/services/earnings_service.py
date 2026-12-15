@@ -22,6 +22,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import SettlementStatus
 from app.models.metrics import ConversionRaw, PerformanceDaily
+from app.models.paid_test import PaidTestDaily
 from app.models.tracking import LinkClick
 from app.services import consolidation_service
 
@@ -100,6 +101,18 @@ def daily(db: Session, *, days: int, today: date) -> list[DayEarnings]:
             .group_by(PerformanceDaily.metric_date)
         ).all()
     )
+
+    # Gasto lançado à mão na esteira de teste paga: vale nos dias em que o Ads (ainda em modo
+    # de teste) não trouxe custo medido. Dia sem lançamento continua "sem dado" (None).
+    manual = dict(
+        db.execute(
+            select(PaidTestDaily.day, func.sum(PaidTestDaily.spend))
+            .where(PaidTestDaily.day >= since, PaidTestDaily.day <= today)
+            .group_by(PaidTestDaily.day)
+        ).all()
+    )
+    for day, value in manual.items():
+        spend.setdefault(day, value)
 
     out: list[DayEarnings] = []
     for offset in range(days):

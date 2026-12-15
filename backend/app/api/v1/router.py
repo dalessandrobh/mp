@@ -5,6 +5,7 @@ from app.api.v1.routes import (
     auth,
     health,
     links,
+    paid_tests,
     parameters,
     pins,
     portfolio,
@@ -24,3 +25,4 @@ api_router.include_router(parameters.router)
 api_router.include_router(links.router)
 api_router.include_router(pins.router)
 api_router.include_router(amazon.router)
+api_router.include_router(paid_tests.router)
