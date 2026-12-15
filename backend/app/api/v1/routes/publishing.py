@@ -43,6 +43,7 @@ def get_queue(
     return {
         "window_days": WINDOW_DAYS,
         "awaiting": sum(1 for i in items if i.status == approval_service.PENDING),
+        "batch": approval_service.batch_summary(items),
         "items": [
             {
                 **{k: v for k, v in i.__dict__.items() if k != "created_at"},

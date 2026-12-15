@@ -55,6 +55,7 @@ function PinItem({ pin, onPosted }: { pin: PinCard; onPosted: () => void }) {
         <div className="min-w-0 flex-1 space-y-2">
           <div className="text-xs text-slate-400">
             {pin.posted ? "●" : "◔"} <strong>{pin.unified_label}</strong>
+            {pin.commission && <span className="ml-2">· comissão est. R$ {pin.commission.replace(".", ",")}</span>}
             {pin.sheet_note && <span className="ml-2 text-amber-300">· planilha: {pin.sheet_note}</span>}
             {pin.post_url && (
               <a href={pin.post_url} target="_blank" rel="noopener noreferrer" className="ml-2 text-sky-400 underline">
@@ -139,7 +140,8 @@ export default function PinsPage() {
         <>
           <p className="text-sm text-slate-300">
             {pins.data.pending} {pins.data.pending === 1 ? "pin falta" : "pins faltam"} postar
-            (últimos 3 dias).
+            (últimos 3 dias), comissão estimada somada de R${" "}
+            {Number(pins.data.pending_commission_sum).toFixed(2).replace(".", ",")}.
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button

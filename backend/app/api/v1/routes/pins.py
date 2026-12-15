@@ -1,5 +1,7 @@
 """Pins do dia no painel. Só pessoas: exige o JWT do painel."""
 
+from decimal import Decimal
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -30,6 +32,7 @@ def pins_today(
                 "board": c.board, "description": c.description, "link": c.link,
                 "image_url": c.image_url, "pin_it_url": c.pin_it_url, "posted": c.posted,
                 "created_at": c.created_at.isoformat(),
+                "commission": c.commission,
                 "unified_status": unified[c.creative_id].code,
                 "unified_label": unified[c.creative_id].label,
                 "post_url": unified[c.creative_id].post_url,
@@ -38,6 +41,9 @@ def pins_today(
             for c in cards
         ],
         "pending": sum(1 for c in cards if not c.posted),
+        "pending_commission_sum": str(sum(
+            (Decimal(c.commission) for c in cards if not c.posted and c.commission), Decimal(0)
+        )),
     }
 
 

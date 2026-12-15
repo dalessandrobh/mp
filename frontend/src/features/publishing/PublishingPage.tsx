@@ -23,6 +23,7 @@ const STATUS: Record<PublishStatus, { label: string; tone: "neutral" | "warn" | 
 
 const FILTERS = [
   { key: "PENDING", label: "Aguardando" },
+  { key: "OUT", label: "Fora dos critérios" },
   { key: "APPROVED", label: "Aprovados" },
   { key: "REJECTED", label: "Rejeitados" },
   { key: "DONE", label: "Já processados" },
@@ -30,12 +31,21 @@ const FILTERS = [
 ] as const;
 type FilterKey = (typeof FILTERS)[number]["key"];
 
-const matches = (filter: FilterKey, status: PublishStatus) =>
+const isDone = (status: PublishStatus) =>
+  status === "PUBLISHED" || status === "BLOCKED" || status === "FAILED" || status === "SHEET_ERROR";
+
+// "Aguardando" só mostra o que passa nos pisos (comissão, nota, preço, link); o resto fica em
+// "Fora dos critérios", sem sumir: dá para rejeitar, mas não aprovar.
+const matches = (filter: FilterKey, i: QueueItem) =>
   filter === "ALL"
     ? true
     : filter === "DONE"
-      ? status === "PUBLISHED" || status === "BLOCKED" || status === "FAILED" || status === "SHEET_ERROR"
-      : status === filter;
+      ? isDone(i.status)
+      : filter === "PENDING"
+        ? i.status === "PENDING" && i.eligible
+        : filter === "OUT"
+          ? i.status === "PENDING" && !i.eligible
+          : i.status === filter;
 
 // Só dá para decidir o que ainda não saiu e não foi barrado por risco.
 const decidable = (i: QueueItem) =>
@@ -57,9 +67,9 @@ export default function PublishingPage() {
   });
 
   const items = queue.data?.items ?? [];
-  const visible = useMemo(() => items.filter((i) => matches(filter, i.status)), [items, filter]);
+  const visible = useMemo(() => items.filter((i) => matches(filter, i)), [items, filter]);
   const selectable = visible.filter(decidable);
-  const count = (key: FilterKey) => items.filter((i) => matches(key, i.status)).length;
+  const count = (key: FilterKey) => items.filter((i) => matches(key, i)).length;
 
   const toggle = (id: number) =>
     setSelected((prev) => {
@@ -70,6 +80,12 @@ export default function PublishingPage() {
     });
 
   const chosen = [...selected].filter((id) => selectable.some((i) => i.creative_id === id));
+  const chosenItems = selectable.filter((i) => chosen.includes(i.creative_id));
+  const canApprove = chosenItems.every((i) => i.eligible);
+  const pool = chosenItems.length > 0 ? chosenItems : visible.filter((i) => i.status === "PENDING" && i.eligible);
+  const values = pool.map((i) => Number(i.commission ?? 0));
+  const sum = values.reduce((a, b) => a + b, 0);
+  const mean = values.length ? sum / values.length : null;
 
   return (
     <div className="space-y-6">
@@ -86,6 +102,17 @@ export default function PublishingPage() {
         da fila. Dá para mudar de ideia enquanto ele não saiu. Mostra os últimos{" "}
         {queue.data?.window_days ?? 3} dias. Produto barrado por risco de marca não pode ser
         aprovado: esse filtro vale mesmo para o que você aprovar.
+      </p>
+
+      {queue.data?.batch.warning && (
+        <p role="alert" className="rounded border border-amber-700 bg-amber-950/40 p-3 text-sm text-amber-200">
+          {queue.data.batch.warning}
+        </p>
+      )}
+      <p className="text-sm text-slate-400">
+        {chosenItems.length > 0 ? "Selecionados" : "Lote a decidir"}: {pool.length} pin(s) · comissão
+        estimada somada <strong className="text-slate-200">{money(sum)}</strong> · média por pin{" "}
+        <strong className="text-slate-200">{mean == null ? "—" : money(mean)}</strong>
       </p>
 
       {decide.error && (
@@ -136,7 +163,8 @@ export default function PublishingPage() {
               Rejeitar selecionados
             </button>
             <button
-              disabled={chosen.length === 0 || decide.isPending}
+              disabled={chosen.length === 0 || decide.isPending || !canApprove}
+              title={canApprove ? undefined : "Há pin fora dos critérios na seleção: só dá para rejeitar"}
               onClick={() => decide.mutate({ ids: chosen, decision: "APPROVED" })}
               className="rounded bg-sky-700 px-3 py-1 font-medium text-white hover:bg-sky-600 disabled:opacity-40"
             >
@@ -203,8 +231,16 @@ export default function PublishingPage() {
                     {i.title ?? `Produto ${i.product_id}`}
                   </h2>
                   <p className="text-xs text-slate-500">
-                    Preço {money(i.price)} · comissão {money(i.commission_value)}
+                    Preço {money(i.price)} · comissão estimada{" "}
+                    <strong className="text-slate-300">{i.commission ? money(i.commission) : "—"}</strong>
+                    {i.priority && <span className="ml-1 text-emerald-300">· prioridade</span>}
                   </p>
+                  {!i.eligible && (
+                    <p className="text-xs text-amber-300">Fora dos critérios: {i.ineligible_reason}.</p>
+                  )}
+                  {i.possible_duplicate && (
+                    <p className="text-xs text-amber-300">Possível duplicado: {i.possible_duplicate}.</p>
+                  )}
                   {i.caption && (
                     <details className="text-sm text-slate-400">
                       <summary className="cursor-pointer text-slate-500">Ver legenda</summary>

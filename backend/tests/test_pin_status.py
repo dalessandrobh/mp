@@ -95,3 +95,53 @@ def test_wrong_header_reads_nothing(db, ready):
     res = pin_status_service.sync_from_sheet(db, Bad([]))
     assert res.error and res.rows == 0
     assert Decimal(0) == 0
+
+
+def _snap(db, product, price, rate, rating="4.9", sales=500):
+    from app.models.catalog import ProductSnapshot
+
+    db.add(ProductSnapshot(
+        product_id=product.id, price=Decimal(price), commission_rate=Decimal(rate),
+        rating=Decimal(rating), sales_volume=sales, stock=None, data_available={},
+        captured_at=datetime.now(UTC),
+    ))
+    db.flush()
+
+
+def test_queue_applies_commission_floor_and_batch_summary(db, ready):
+    a, b, c = ready[:3]
+    _snap(db, a, "100", "0.10")          # R$ 10,00 -> passa, prioridade
+    _snap(db, b, "100", "0.03")          # R$ 3,00 -> abaixo do piso
+    _snap(db, c, "30", "0.30")           # R$ 9,00 mas preço fora de R$ 60–400
+    items = {i.product_id: i for i in approval_service.queue(db)}
+    assert items[a.id].eligible and items[a.id].priority and items[a.id].commission == "10.00"
+    assert not items[b.id].eligible and items[b.id].ineligible_reason == "comissão abaixo do piso"
+    assert items[c.id].ineligible_reason == "preço fora de R$ 60–400"
+    batch = approval_service.batch_summary(list(items.values()))
+    assert batch["eligible_pending"] == 1 and batch["ineligible_pending"] == 2
+    assert batch["commission_sum"] == "10.00" and batch["commission_mean"] == "10.00"
+    assert batch["warning"] is None
+
+
+def test_batch_warns_when_nobody_passes(db, ready):
+    for p in ready[:3]:
+        _snap(db, p, "100", "0.01")
+    batch = approval_service.batch_summary(approval_service.queue(db))
+    assert batch["eligible_pending"] == 0 and "Não afrouxei" in batch["warning"]
+    assert batch["commission_mean"] is None
+
+
+def test_duplicates_are_flagged_not_blocked():
+    def item(cid, pid, title):
+        return approval_service.QueueItem(
+            creative_id=cid, product_id=pid, title=title, price=None, commission_value=None,
+            image_url=None, headline=None, caption=None, created_at=datetime.now(UTC),
+            status="PENDING", risk_blocked=False, risk_reason=None)
+
+    notes = approval_service._duplicates([
+        item(1, 10, "Bolsa Tote Gocase Mini"), item(2, 10, "Bolsa Tote Gocase Mini"),
+        item(3, 11, "bolsa  tote gocase mini"), item(4, 12, "Outro produto"),
+    ])
+    assert "mesmo produto" in notes[1] and "#2" in notes[1]
+    assert "título parecido" in notes[3]
+    assert 4 not in notes

@@ -242,9 +242,26 @@ export type QueueItem = {
   unified_label: string;
   post_url: string | null;
   sheet_note: string | null;
+  commission: string | null;
+  priority: boolean;
+  eligible: boolean;
+  ineligible_reason: string | null;
+  possible_duplicate: string | null;
 };
 
-export type PublishingQueue = { window_days: number; awaiting: number; items: QueueItem[] };
+export type QueueBatch = {
+  eligible_pending: number;
+  ineligible_pending: number;
+  commission_sum: string;
+  commission_mean: string | null;
+  warning: string | null;
+};
+export type PublishingQueue = {
+  window_days: number;
+  awaiting: number;
+  batch: QueueBatch;
+  items: QueueItem[];
+};
 
 export const getPublishingQueue = () => apiGet<PublishingQueue>("/publishing/queue");
 export const decidePublishing = (creativeIds: number[], decision: "APPROVED" | "REJECTED") =>
@@ -430,9 +447,10 @@ export type PinCard = {
   unified_label: string;
   post_url: string | null;
   sheet_note: string | null;
+  commission: string | null;
 };
 
-export const getPins = () => apiGet<{ items: PinCard[]; pending: number }>("/pins/today");
+export const getPins = () => apiGet<{ items: PinCard[]; pending: number; pending_commission_sum: string }>("/pins/today");
 export const syncPinsSheet = () =>
   apiPost<{ rows: number; matched: number; approved: number; published: number; unmatched: number; warnings: string[]; error: string | null }>("/pins/sync-sheet");
 export const markPinPosted = (creativeId: number) =>

@@ -21,15 +21,17 @@ continua barrado na publicação. A pessoa pode errar o clique; o guarda não po
 
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import DomainError, NotFound
-from app.domain import brand_risk
+from app.domain import brand_risk, pin_score
 from app.models.catalog import Product
 from app.models.content import Creative
 from app.models.social import PinSheetState, PublishApproval, SocialPost
+from app.models.tracking import AffiliateLink
 from app.services import risk_service
 from app.services._funnel_queries import latest_snapshot
 from app.services.content_service import FORMAT, TZ
@@ -59,6 +61,12 @@ class QueueItem:
     status: str  # PENDING | APPROVED | REJECTED | PUBLISHED | BLOCKED | FAILED
     risk_blocked: bool
     risk_reason: str | None
+    # Critérios do "Pin do dia" aplicados também à fila (o pin antigo não passa batido).
+    commission: str | None = None        # comissão estimada em R$ (preço × percentual)
+    priority: bool = False               # comissão >= R$ 8
+    eligible: bool = True
+    ineligible_reason: str | None = None
+    possible_duplicate: str | None = None  # aviso; NUNCA bloqueia
 
 
 def window_start(now: datetime, days: int = WINDOW_DAYS) -> datetime:
@@ -119,6 +127,86 @@ def _sheet_errors(db: Session, creative_ids: list[int]) -> set[int]:
     ).scalars())
 
 
+def eligibility(snapshot, *, has_link: bool) -> tuple[Decimal | None, bool, str | None]:
+    """(comissão estimada, prioridade, motivo de não passar). Mesmos pisos do Pin do dia.
+
+    Estoque a Shopee não informa (vem nulo): só barra quando o dado existe e é zero.
+    """
+    if snapshot is None or snapshot.price is None:
+        return None, False, "sem preço"
+    commission = pin_score.commission_estimate(snapshot.price, snapshot.commission_rate)
+    if not has_link:
+        return commission, False, "sem link orgânico"
+    if snapshot.stock is not None and snapshot.stock <= 0:
+        return commission, False, "sem estoque"
+    if not pin_score.PRICE_PREFERRED_MIN <= snapshot.price <= pin_score.PRICE_PREFERRED_MAX:
+        return commission, False, "preço fora de R$ 60–400"
+    reason = pin_score.rejection(
+        price=snapshot.price, commission=commission, rating=snapshot.rating,
+        sales_volume=snapshot.sales_volume,
+    )
+    priority = commission is not None and commission >= pin_score.PRIORITY_COMMISSION
+    return commission, priority and reason is None, reason
+
+
+def _pin_links(db: Session, creative_ids: list[int]) -> set[int]:
+    if not creative_ids:
+        return set()
+    return set(db.execute(
+        select(AffiliateLink.creative_id).where(
+            AffiliateLink.creative_id.in_(creative_ids), AffiliateLink.channel == CHANNEL,
+            AffiliateLink.revoked_at.is_(None))
+    ).scalars())
+
+
+def _normal_title(title: str | None) -> str:
+    return " ".join((title or "").casefold().split())[:40]
+
+
+def _duplicates(items: list["QueueItem"]) -> dict[int, str]:
+    """Avisos de possível duplicata (mesmo produto ou título muito parecido). Não bloqueia."""
+    by_product: dict[int, list[int]] = {}
+    by_title: dict[str, list[int]] = {}
+    for i in items:
+        by_product.setdefault(i.product_id, []).append(i.creative_id)
+        if i.title:
+            by_title.setdefault(_normal_title(i.title), []).append(i.creative_id)
+    notes: dict[int, str] = {}
+    for i in items:
+        same = [c for c in by_product[i.product_id] if c != i.creative_id]
+        similar = [c for c in by_title.get(_normal_title(i.title), [])
+                   if c != i.creative_id and c not in same]
+        if same:
+            notes[i.creative_id] = "mesmo produto em outro pin (#" + ", #".join(
+                map(str, same)) + ")"
+        elif similar:
+            notes[i.creative_id] = "título parecido com o pin #" + ", #".join(
+                map(str, similar))
+    return notes
+
+
+def batch_summary(items: list["QueueItem"]) -> dict:
+    """Lote a decidir: pendentes que passam nos pisos. Soma e média da comissão estimada."""
+    pool = [i for i in items if i.status == PENDING and i.eligible and i.commission]
+    values = [Decimal(i.commission) for i in pool]
+    total = sum(values, Decimal(0))
+    pending = [i for i in items if i.status == PENDING]
+    warning = None
+    if pending and not pool:
+        warning = (
+            "Nenhum pin pendente passa nos critérios (comissão a partir de R$ 5,00, nota 4,7+, "
+            "preço R$ 60–400, com link orgânico). Não afrouxei nada."
+        )
+    return {
+        "eligible_pending": len(pool),
+        "ineligible_pending": len(pending) - len(pool),
+        "commission_sum": str(total.quantize(Decimal("0.01"))),
+        "commission_mean": str((total / len(values)).quantize(Decimal("0.01"))) if values
+        else None,
+        "warning": warning,
+    }
+
+
 def awaiting_count(db: Session, *, channel: str = CHANNEL, now: datetime | None = None) -> int:
     """Criativos que ainda esperam uma decisão (sem decisão e sem post)."""
     now = now or datetime.now(UTC)
@@ -143,6 +231,7 @@ def queue(
     decided = latest_decisions(db, channel=channel, creative_ids=ids)
     posted = _posts_by_creative(db, channel=channel, creative_ids=ids)
     failed = _sheet_errors(db, ids)
+    with_link = _pin_links(db, ids)
 
     items: list[QueueItem] = []
     for creative in creatives:
@@ -161,6 +250,7 @@ def queue(
             )
         )
         # O post, quando existe, é fato consumado e prevalece sobre a decisão.
+        commission, priority, reason = eligibility(snapshot, has_link=creative.id in with_link)
         status = posted.get(creative.id) or (
             SHEET_ERROR if creative.id in failed else None
         ) or decided.get(creative.id) or PENDING
@@ -182,9 +272,17 @@ def queue(
                 status=status,
                 risk_blocked=verdict.blocked,
                 risk_reason=verdict.reason_code if verdict.blocked else None,
+                commission=str(commission) if commission is not None else None,
+                priority=priority,
+                eligible=reason is None,
+                ineligible_reason=reason,
             )
         )
-    return items
+    notes = _duplicates(items)
+    return [
+        QueueItem(**{**i.__dict__, "possible_duplicate": notes.get(i.creative_id)})
+        for i in items
+    ]
 
 
 @dataclass

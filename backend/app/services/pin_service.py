@@ -13,11 +13,13 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domain import pin_score
 from app.models.catalog import Marketplace, Product
 from app.models.content import Creative
 from app.models.social import SocialPost
 from app.models.tracking import AffiliateLink
 from app.services import content_service, pin_links
+from app.services._funnel_queries import latest_snapshot
 from app.services.publishing_constants import CHANNEL, STATUS_PUBLISHED, WINDOW_DAYS
 
 
@@ -37,6 +39,7 @@ class PinCard:
     pin_it_url: str
     posted: bool
     created_at: datetime
+    commission: str | None = None  # comissão estimada em R$ (preço × percentual)
 
 
 def _marketplace_code(db: Session, product: Product) -> str:
@@ -66,6 +69,10 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool) ->
         " ".join(content_service._hashtags(product, [], category)),
     )
     tracked = f"{public_base}/go/{link.sub_id}"
+    snap = latest_snapshot(db, product.id)
+    commission = (
+        pin_score.commission_estimate(snap.price, snap.commission_rate) if snap else None
+    )
     image = pin_links.image_url(public_base, creative.id)
     return PinCard(
         creative_id=creative.id,
@@ -78,6 +85,7 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool) ->
         pin_it_url=pin_links.pin_it_url(link=tracked, image=image, description=description),
         posted=posted,
         created_at=creative.created_at,
+        commission=str(commission) if commission is not None else None,
     )
 
 
