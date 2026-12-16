@@ -82,7 +82,7 @@ export default function ProductsPage() {
               <option value="">Todas</option>
               {data?.categories.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} ({c.count})
+                  {c.named ? c.name : `Sem categoria · id ${c.id}`} ({c.count})
                 </option>
               ))}
             </select>

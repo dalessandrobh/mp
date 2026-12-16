@@ -145,3 +145,35 @@ def test_duplicates_are_flagged_not_blocked():
     assert "mesmo produto" in notes[1] and "#2" in notes[1]
     assert "título parecido" in notes[3]
     assert 4 not in notes
+
+
+def test_unnamed_category_is_sem_categoria_and_health_has_one_autonomy_source(db):
+    from fastapi.testclient import TestClient
+
+    from app.api.v1.routes.products import _category
+    from app.db.session import get_db
+    from app.main import app
+
+    assert _category(["102187"], "shopee", {}) == {
+        "id": "102187", "name": "Sem categoria", "named": False}
+    assert _category(["102187"], "shopee", {("shopee", "102187"): "Beleza"})["name"] == "Beleza"
+    assert _category(["Casa"], "mock", {})["named"] is True
+
+    app.dependency_overrides[get_db] = lambda: db
+    try:
+        mode = TestClient(app).get("/api/v1/health").json()["mode"]
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+    assert mode["autonomy_required"]["criar_campanha"] == 4
+    assert "AI_AUTONOMY_LEVEL" in mode["autonomy_source"]
+    assert "autonomy_db_ignored" in mode
+
+
+def test_board_parameter_is_split_between_suggestion_and_api(db):
+    from app.core.config import get_settings
+    from app.services import parameters_service
+
+    flat = {p["key"]: p for g in parameters_service.build(db, get_settings())
+            for p in g["items"]}
+    assert flat["BOARD_SUGGESTION"]["value"].startswith("automático")
+    assert flat["PINTEREST_BOARD_ID"]["value"] in ("configurado", "não configurado")

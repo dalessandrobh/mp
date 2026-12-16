@@ -160,20 +160,21 @@ def test_products_expose_the_category_name_and_filter_by_it(client, db, funnel):
 
     listing = _get(client, "?limit=100")
     row = next(i for i in listing["items"] if i["id"] == product.id)
-    assert row["category"] == {"id": "100636", "name": "Casa e Utilidades"}
-    assert {"id": "100636", "name": "Casa e Utilidades", "count": 1} in listing["categories"]
+    assert row["category"] == {"id": "100636", "name": "Casa e Utilidades", "named": True}
+    expected = {"id": "100636", "name": "Casa e Utilidades", "named": True, "count": 1}
+    assert expected in listing["categories"]
 
     only = _get(client, "?category=100636&limit=100")
     assert [i["id"] for i in only["items"]] == [product.id] and only["total"] == 1
     assert _get(client, f"/{product.id}")["category"]["name"] == "Casa e Utilidades"
 
 
-def test_unknown_numeric_category_falls_back_to_its_id(client, db, funnel):
+def test_unknown_numeric_category_is_sem_categoria_keeping_its_id(client, db, funnel):
     from app.models.catalog import Product
 
     product = db.query(Product).order_by(Product.id).first()
     product.category_path = ["999999"]
     db.flush()
 
-    expected = {"id": "999999", "name": "Categoria 999999"}
+    expected = {"id": "999999", "name": "Sem categoria", "named": False}
     assert _get(client, f"/{product.id}")["category"] == expected

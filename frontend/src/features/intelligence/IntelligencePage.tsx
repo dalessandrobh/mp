@@ -86,6 +86,7 @@ export default function IntelligencePage() {
         <p className="text-sm text-slate-500">
           O que o motor propõe e o que já foi decidido. Autonomia atual:{" "}
           <span className="text-slate-300">{level ? `nível ${level}` : "…"}</span>
+          {health.data && ` (fonte: ${health.data.mode.autonomy_source})`}
           {level !== undefined && level < 3 && " — mudanças de portfólio só acontecem se você aprovar aqui."}
         </p>
       </header>

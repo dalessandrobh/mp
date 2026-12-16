@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Pill } from "../../components/Badge";
-import { getCampaigns, reviewCampaign, type CampaignRow } from "../../lib/api";
+import { getCampaigns, getHealth, reviewCampaign, type CampaignRow } from "../../lib/api";
 import { dateTime, money } from "../../lib/format";
 
 const REVIEW_LABEL: Record<CampaignRow["review_status"], string> = {
@@ -14,6 +14,8 @@ const REVIEW_LABEL: Record<CampaignRow["review_status"], string> = {
 export default function CampaignsPage() {
   const queryClient = useQueryClient();
   const campaigns = useQuery({ queryKey: ["campaigns"], queryFn: () => getCampaigns() });
+  const health = useQuery({ queryKey: ["health"], queryFn: getHealth });
+  const mode = health.data?.mode;
 
   const review = useMutation({
     mutationFn: ({ id, decision }: { id: number; decision: "APPROVED" | "REJECTED" }) =>
@@ -49,8 +51,9 @@ export default function CampaignsPage() {
           <p className="p-6 text-center text-sm text-slate-500">Carregando…</p>
         ) : items.length === 0 ? (
           <p className="p-6 text-center text-sm text-slate-500">
-            Nenhuma campanha criada ainda. Elas aparecem aqui depois do workflow de criação (nível de
-            autonomia 4).
+            Nenhuma campanha criada ainda. Elas aparecem aqui depois do workflow de criação, que exige
+            autonomia {mode?.autonomy_required.criar_campanha ?? 4}+ (o nível atual é{" "}
+            {mode?.ai_autonomy_level ?? "…"}).
           </p>
         ) : (
           <div className="overflow-x-auto">

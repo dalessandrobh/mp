@@ -28,14 +28,16 @@ def _num(value) -> str | None:
 
 
 def _category(path: list[str] | None, marketplace: str | None, names: dict) -> dict | None:
-    """Categoria de nível 1: {id, name}. Sem nome cadastrado, o ID (ou o texto, no mock)."""
+    """Categoria de nível 1: {id, name, named}. Sem nome cadastrado: "Sem categoria" (o ID
+    segue em `id` para filtrar). Nunca mostra "Categoria 102187" como se fosse um nome."""
     if not path:
         return None
     raw = path[0]
     name = names.get((marketplace, raw))
     if name is None:
-        name = f"Categoria {raw}" if raw.isdigit() else raw
-    return {"id": raw, "name": name}
+        return {"id": raw, "name": "Sem categoria" if raw.isdigit() else raw,
+                "named": not raw.isdigit()}
+    return {"id": raw, "name": name, "named": True}
 
 
 def _names(db: Session) -> dict:

@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { SettlementLabel, ZoneBadge } from "../../components/Badge";
 import Meter from "../../components/Meter";
 import Stat from "../../components/Stat";
-import { getBudget, getPortfolio, getSizing } from "../../lib/api";
+import { getBudget, getHealth, getPortfolio, getSizing } from "../../lib/api";
 import { MISSING, dateTime, money, roiPct } from "../../lib/format";
 
 const TIER = { EXPLORATION: "Exploração", EXPLOITATION: "Exploitation" } as const;
@@ -13,6 +13,7 @@ export default function PortfolioPage() {
   const portfolio = useQuery({ queryKey: ["portfolio"], queryFn: getPortfolio });
   const sizing = useQuery({ queryKey: ["sizing"], queryFn: getSizing });
   const budget = useQuery({ queryKey: ["budget"], queryFn: getBudget });
+  const health = useQuery({ queryKey: ["health"], queryFn: getHealth });
 
   const items = portfolio.data?.items ?? [];
   const s = sizing.data;
@@ -66,12 +67,19 @@ export default function PortfolioPage() {
       {budget.data && (
         <section className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
           <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold text-slate-200">Orçamento de hoje</h2>
+            <h2 className="text-sm font-semibold text-slate-200">
+              {health.data?.mode.mock_ads ? "Teto de orçamento de hoje" : "Orçamento de hoje"}
+            </h2>
             <span className="text-xs text-slate-500">
               {money(budget.data.used)} de {money(budget.data.cap)} · comprometido + realizado
             </span>
           </div>
           <Meter used={budget.data.used} cap={budget.data.cap} label="Orçamento global do dia" />
+          {health.data?.mode.mock_ads && (
+            <p className="mt-2 text-xs text-slate-500">
+              É o teto configurado. Os anúncios estão simulados: nada é gasto de verdade.
+            </p>
+          )}
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             {(["EXPLORATION", "EXPLOITATION"] as const).map((tier) => (
               <div key={tier}>

@@ -18,6 +18,9 @@ def test_health_reports_ok_and_current_mode():
         "dry_run",
         "ai_autonomy_level",
         "llm_enabled",
+        "autonomy_source",
+        "autonomy_required",
+        "autonomy_db_ignored",
     }
 
 

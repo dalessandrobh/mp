@@ -72,7 +72,9 @@ export default function OverviewPage() {
         <StatusCard
           label="Autonomia da IA"
           value={`Nível ${data.mode.ai_autonomy_level}`}
-          hint="Campanhas nascem PAUSED em todos os níveis"
+          hint={`Fonte: ${data.mode.autonomy_source}. Campanhas nascem PAUSED em todos os níveis${
+            data.mode.autonomy_db_ignored ? `. O banco tem ${data.mode.autonomy_db_ignored}, mas não é usado` : ""
+          }`}
           tone="neutral"
         />
         <StatusCard
@@ -101,12 +103,19 @@ export default function OverviewPage() {
             />
           </Link>
           <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-            <div className="text-xs text-slate-500">Orçamento de hoje</div>
+            <div className="text-xs text-slate-500">
+              {data.mode.mock_ads ? "Teto de orçamento de hoje" : "Orçamento de hoje"}
+            </div>
             <div className="mt-1 mb-2 text-xl font-semibold text-slate-100">
               {budget.data ? `${money(budget.data.used)} / ${money(budget.data.cap)}` : MISSING}
             </div>
             {budget.data && (
               <Meter used={budget.data.used} cap={budget.data.cap} label="Orçamento do dia" />
+            )}
+            {data.mode.mock_ads && (
+              <p className="mt-2 text-xs text-slate-500">
+                É o teto configurado. Os anúncios estão simulados: nada é gasto de verdade.
+              </p>
             )}
           </div>
         </div>

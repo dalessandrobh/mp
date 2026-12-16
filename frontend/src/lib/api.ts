@@ -68,6 +68,9 @@ export type HealthResponse = {
     mock_ads: boolean;
     dry_run: boolean;
     ai_autonomy_level: number;
+    autonomy_source: string;
+    autonomy_required: { criar_campanha: number; publicar_pin_pela_api: number; mudar_portfolio_sozinho: number };
+    autonomy_db_ignored: string | null;
     llm_enabled: boolean;
   };
 };
@@ -334,7 +337,7 @@ export type ProductRow = {
   product_url: string;
   image_url: string | null;
   marketplace: string;
-  category: { id: string; name: string } | null;
+  category: { id: string; name: string; named: boolean } | null;
   state: string;
   state_since: string;
   last_reason_code: string | null;
@@ -347,7 +350,7 @@ export type ProductRow = {
 export type ProductList = {
   total: number;
   counts: Record<string, number>;
-  categories: { id: string; name: string; count: number }[];
+  categories: { id: string; name: string; named: boolean; count: number }[];
   items: ProductRow[];
 };
 
@@ -358,7 +361,7 @@ export type ProductDetail = {
   image_url: string | null;
   marketplace: string | null;
   category_path: string[] | null;
-  category: { id: string; name: string } | null;
+  category: { id: string; name: string; named: boolean } | null;
   first_seen_at: string;
   last_seen_at: string;
   state: string | null;
