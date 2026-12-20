@@ -489,30 +489,49 @@ export const getEarnings = (days: number) =>
 // ---------- esteira de teste paga ----------
 
 export type PaidCandidate = {
-  product_id: number;
+  candidate_id: number;
+  marketplace: "mercadolivre" | "amazon";
+  marketplace_label: string;
   title: string;
-  price: string;
-  rating: string | null;
-  sales_volume: number | null;
-  commission_pct: string | null;
-  commission: string;
-  priority: boolean;
-  in_price_range: boolean;
-  discount_pct: number | null;
-  base_score: number;
-  learning_adjust: number;
-  score: number;
-  learning_note: string | null;
   category: string;
-  stock: string;
+  reference_price: string;
+  commission_pct: string;
+  est_commission: string;
+  estimate_note: string;
+  priority: boolean;
   affiliate_url: string;
   image_url: string | null;
+  rating: string | null;
+  rating_count: number | null;
+  discount_pct: number | null;
+  learning_adjust: number;
+  learning_note: string | null;
+  score: number;
+  text_rule: string | null;
 };
 export type PaidCandidates = {
   candidates: PaidCandidate[];
   total: number;
   excluded: Record<string, number>;
-  below_floor_or_filtered: Record<string, number>;
+  floor: string;
+  priority_from: string;
+  warning: string | null;
+};
+export type PaidCandidateInput = {
+  marketplace: string;
+  title: string;
+  category: string | null;
+  reference_price: number;
+  affiliate_url: string;
+  commission_pct: number | null;
+  image_url: string | null;
+};
+export type PaidFinanceDay = {
+  date: string;
+  marketplaces: Record<
+    string,
+    { label: string; spend: string | null; clicks: number | null; sales: number | null; real_commission: string | null }
+  >;
 };
 export type PaidDaily = {
   day: string;
@@ -524,8 +543,13 @@ export type PaidDaily = {
 };
 export type PaidItem = {
   item_id: number;
-  product_id: number;
+  candidate_id: number | null;
+  marketplace: string | null;
+  marketplace_label: string | null;
   title: string | null;
+  category: string | null;
+  affiliate_url: string | null;
+  spend_alert: string | null;
   status: string;
   started_on: string;
   est_commission: string | null;
@@ -556,6 +580,7 @@ export type PaidRound = {
 };
 export type PaidRoundSummary = Omit<PaidRound, "items">;
 export type PaidLearning = {
+  marketplace_label: string;
   category: string;
   items: number;
   clicks: number;
@@ -572,8 +597,12 @@ export const getPaidRounds = () => apiGet<{ rounds: PaidRoundSummary[] }>("/paid
 export const getPaidRound = (id: number) => apiGet<PaidRound>(`/paid-tests/rounds/${id}`);
 export const createPaidRound = (name: string, started_on: string) =>
   apiPost<PaidRound>("/paid-tests/rounds", { name, started_on, target_size: 10 });
-export const addPaidItems = (id: number, product_ids: number[]) =>
-  apiPost<PaidRound>(`/paid-tests/rounds/${id}/items`, { product_ids });
+export const addPaidItems = (id: number, candidate_ids: number[]) =>
+  apiPost<PaidRound>(`/paid-tests/rounds/${id}/items`, { candidate_ids });
+export const registerPaidCandidate = (body: PaidCandidateInput) =>
+  apiPost<PaidCandidate>("/paid-tests/candidates", body);
+export const getPaidFinance = (days: number) =>
+  apiGet<{ items: PaidFinanceDay[] }>(`/paid-tests/finance?days=${days}`);
 export const getPaidReplacement = (id: number) =>
   apiGet<{ needed: number; proposed: PaidCandidate[] }>(`/paid-tests/rounds/${id}/replacement`);
 export const closePaidRound = (id: number) => apiPost<PaidRound>(`/paid-tests/rounds/${id}/close`);

@@ -6,7 +6,7 @@ empatar é custo/clique ÷ comissão. O corte usa comissão/10 (conversão de 10
 quanto um clique pode custar.
 
 Ordem das regras (a primeira que vale decide):
-  1. esgotou ou preço subiu            -> SAI
+  1. esgotou ou a comissão estimada furou o piso (R$ 12) -> SAI
   2. vendeu 2 ou mais                  -> ESCALA (orçamento próprio, aguarda o dono)
   3. vendeu 1                          -> FICA
   4. menos de 100 impressões em 2 dias -> TROCAR (sem dado: NÃO conta como reprovado)
@@ -26,6 +26,10 @@ NO_CLICK_IMPRESSIONS = 500
 LOW_IMPRESSIONS = 100
 LOW_IMPRESSIONS_DAYS = 2
 
+PAID_FLOOR = Decimal("12.00")      # piso de comissão estimada para entrar na fila paga
+PAID_PRIORITY = Decimal("20.00")   # a partir daqui o candidato é prioridade
+SPEND_ALERT_MULTIPLES = (1, 2, 3)  # alerta ao gastar 1x/2x/3x a comissão estimada sem vender
+
 ESCALA, FICA, SAI, TROCAR, AGUARDAR = "ESCALA", "FICA", "SAI", "TROCAR", "AGUARDAR"
 # O que o dono grava (TROCAR vira TROCA: sai da rodada sem ficar marcado como reprovado).
 OWNER_DECISIONS = ("FICA", "SAI", "ESCALA", "TROCA")
@@ -41,7 +45,7 @@ class Stats:
     commission: Decimal | None     # comissão estimada por venda, em R$
     daily_clicks: tuple[int, ...] = ()   # cliques por dia, do mais antigo ao mais novo
     out_of_stock: bool = False
-    price_increased: bool = False
+    price_increased: bool = False   # o dono marcou que o preço mudou
 
 
 @dataclass(frozen=True)
@@ -86,8 +90,12 @@ def recommend(s: Stats) -> Recommendation:
 
     if s.out_of_stock:
         return rec(SAI, "Sai", "esgotou")
+    if s.commission is not None and s.commission < PAID_FLOOR:
+        return rec(SAI, "Sai",
+                   f"a comissão estimada caiu para {_money(s.commission)}, abaixo do piso "
+                   f"de {_money(PAID_FLOOR)}")
     if s.price_increased:
-        return rec(SAI, "Sai", "o preço subiu e a comissão estimada mudou")
+        return rec(SAI, "Sai", "o dono marcou que o preço mudou e furou o piso")
     if s.sales >= 2:
         return rec(ESCALA, "Escala",
                    f"vendeu {s.sales}: recomendo orçamento próprio, aguardando aprovação do dono")
@@ -111,3 +119,14 @@ def recommend(s: Stats) -> Recommendation:
                    f"custo/clique {_money(cpc)} dentro de comissão/10 ({_money(limit)}) "
                    "e cliques crescendo")
     return rec(AGUARDAR, "Aguardar", "ainda sem dado para decidir")
+
+
+def spend_alert(spend: Decimal, sales: int, commission: Decimal | None) -> str | None:
+    """Teto de gasto por teste: avisa ao gastar 1x, 2x, 3x a comissão estimada sem vender."""
+    if sales > 0 or not commission or commission <= 0:
+        return None
+    reached = [m for m in SPEND_ALERT_MULTIPLES if spend >= commission * m]
+    if not reached:
+        return None
+    return (f"gasto {_money(spend)} já passou de {reached[-1]}x a comissão estimada "
+            f"({_money(commission)}) sem nenhuma venda")

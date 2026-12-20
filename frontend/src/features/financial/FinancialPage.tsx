@@ -14,6 +14,7 @@ import {
   type Settlement,
 } from "../../lib/api";
 import { MISSING, integer, money, num, roiPct, shortDate } from "../../lib/format";
+import { PaidFinance } from "../paidtests/PaidTestsPage";
 
 const RANGES = [7, 30, 90] as const;
 const SETTLEMENT_RANK: Record<Settlement, number> = { PROVISIONAL: 0, PARTIAL: 1, SETTLED: 2 };
@@ -127,6 +128,7 @@ export default function FinancialPage() {
         />
       </section>
 
+      <PaidFinance />
       <EarningsTable rows={earnings.data?.items ?? []} failed={earnings.isError} />
 
       <section className="rounded-lg border border-slate-800 bg-[var(--chart-surface)] p-4">

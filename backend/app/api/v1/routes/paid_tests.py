@@ -7,8 +7,6 @@ from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.adapters.marketplace.registry import get_marketplace_adapter
-from app.core.config import Settings, get_settings
 from app.core.security import require_dashboard_user
 from app.db.session import get_db
 from app.services import paid_test_service as svc
@@ -23,8 +21,21 @@ class RoundIn(BaseModel):
     notes: str | None = None
 
 
+class CandidateIn(BaseModel):
+    marketplace: str
+    title: str = Field(min_length=1, max_length=300)
+    category: str | None = Field(default=None, max_length=120)
+    reference_price: Decimal = Field(gt=0)
+    affiliate_url: str = Field(min_length=8, max_length=1000)
+    commission_pct: Decimal | None = Field(default=None, gt=0, le=100)
+    image_url: str | None = None
+    original_price: Decimal | None = Field(default=None, gt=0)
+    rating: Decimal | None = Field(default=None, ge=0, le=5)
+    rating_count: int | None = Field(default=None, ge=0)
+
+
 class ItemsIn(BaseModel):
-    product_ids: list[int] = Field(min_length=1, max_length=50)
+    candidate_ids: list[int] = Field(min_length=1, max_length=50)
     started_on: date | None = None
 
 
@@ -49,10 +60,32 @@ class DecisionIn(BaseModel):
 
 @router.get("/candidates")
 def candidates(
-    limit: int = 20, db: Session = Depends(get_db), settings: Settings = Depends(get_settings),
+    limit: int = 20, db: Session = Depends(get_db),
     _user: str = Depends(require_dashboard_user),
 ) -> dict:
-    return svc.candidates(db, get_marketplace_adapter(settings), limit=min(max(limit, 1), 100))
+    return svc.candidates(db, limit=min(max(limit, 1), 100))
+
+
+@router.post("/candidates")
+def register_candidate(body: CandidateIn, db: Session = Depends(get_db),
+                       _user: str = Depends(require_dashboard_user)) -> dict:
+    cand = svc.register_candidate(db, **body.model_dump())
+    db.commit()
+    return svc._cand_row(cand, None)
+
+
+@router.get("/commission-reference")
+def commission_reference(_user: str = Depends(require_dashboard_user)) -> dict:
+    return {"marketplaces": {
+        m: [{"words": list(w), "pct": p} for w, p in rows]
+        for m, rows in svc.COMMISSION_REFERENCE.items()},
+        "note": "percentuais de referência para selecionar; a comissão exibida é estimativa"}
+
+
+@router.get("/finance")
+def finance(days: int = 14, db: Session = Depends(get_db),
+            _user: str = Depends(require_dashboard_user)) -> dict:
+    return {"items": svc.finance(db, days=days)}
 
 
 @router.get("/rounds")
@@ -78,16 +111,15 @@ def round_detail(round_id: int, db: Session = Depends(get_db),
 @router.post("/rounds/{round_id}/items")
 def add_items(round_id: int, body: ItemsIn, db: Session = Depends(get_db),
               _user: str = Depends(require_dashboard_user)) -> dict:
-    svc.add_items(db, round_id, body.product_ids, started_on=body.started_on)
+    svc.add_items(db, round_id, body.candidate_ids, started_on=body.started_on)
     db.commit()
     return svc.round_view(db, round_id)
 
 
 @router.get("/rounds/{round_id}/replacement")
 def replacement(round_id: int, db: Session = Depends(get_db),
-                settings: Settings = Depends(get_settings),
                 _user: str = Depends(require_dashboard_user)) -> dict:
-    return svc.replacement(db, get_marketplace_adapter(settings), round_id)
+    return svc.replacement(db, round_id)
 
 
 @router.post("/rounds/{round_id}/close")
