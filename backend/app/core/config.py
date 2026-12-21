@@ -86,6 +86,8 @@ class Settings(BaseSettings):
     # Criativo com faixa de preço no pin (coluna "Link da imagem" da planilha). Desligado até o
     # dono aprovar o antes/depois no painel; a original continua em /img/<id>.jpg.
     pin_price_banner: bool = False
+    # Fixa o fator de calibração da comissão estimada (0,2 a 1,0). Vazio = calcula dos pedidos.
+    commission_calibration_override: Decimal | None = None
     # Sal do hash do visitante. Vazio cai no JWT_SECRET: o importante é não ser constante
     # entre instalações, senão o mesmo IP produz o mesmo hash em qualquer lugar.
     click_hash_salt: str = ""

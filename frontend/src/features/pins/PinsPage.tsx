@@ -220,6 +220,13 @@ export default function PinsPage() {
             (últimos 3 dias), comissão estimada somada de R${" "}
             {Number(pins.data.pending_commission_sum).toFixed(2).replace(".", ",")}.
           </p>
+          <p className="rounded bg-slate-800 p-2 text-xs text-slate-300">
+            Comissão estimada calibrada pela taxa realmente paga: fator{" "}
+            <strong>{Number(pins.data.calibration.factor).toFixed(2).replace(".", ",")}</strong> sobre o percentual
+            anunciado ({pins.data.calibration.source}).{" "}
+            {pins.data.calibration.observed_rate &&
+              `Taxa média paga: ${(Number(pins.data.calibration.observed_rate) * 100).toFixed(1).replace(".", ",")}% em ${pins.data.calibration.orders} pedido(s).`}
+          </p>
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"

@@ -10,7 +10,12 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import DomainError
 from app.core.security import require_dashboard_user
 from app.db.session import get_db
-from app.services import pin_measurement_service, pin_service, pin_status_service
+from app.services import (
+    commission_calibration,
+    pin_measurement_service,
+    pin_service,
+    pin_status_service,
+)
 
 router = APIRouter(prefix="/pins", tags=["pins"])
 
@@ -45,6 +50,7 @@ def pins_today(
             for c in cards
         ],
         "price_banner_enabled": settings.pin_price_banner,
+        "calibration": _calibration(db),
         "pending": sum(1 for c in cards if not c.posted),
         "pending_commission_sum": str(sum(
             (Decimal(c.commission) for c in cards if not c.posted and c.commission), Decimal(0)
@@ -56,6 +62,22 @@ class MeasurementIn(BaseModel):
     outbound_clicks: int | None = Field(default=None, ge=0)
     sales: int | None = Field(default=None, ge=0)
     real_commission: Decimal | None = Field(default=None, ge=0)
+
+
+def _calibration(db: Session) -> dict:
+    c = commission_calibration.current(db)
+    return {"factor": str(c.factor), "source": c.source, "orders": c.orders,
+            "matched_orders": c.matched_orders, "provisional": c.provisional,
+            "observed_rate": str(c.observed_rate.quantize(Decimal("0.0001")))
+            if c.observed_rate is not None else None,
+            "catalog_median_rate": str(c.catalog_median_rate.quantize(Decimal("0.0001")))
+            if c.catalog_median_rate is not None else None}
+
+
+@router.get("/calibration")
+def calibration(db: Session = Depends(get_db),
+                _user: str = Depends(require_dashboard_user)) -> dict:
+    return _calibration(db)
 
 
 @router.get("/measurement")

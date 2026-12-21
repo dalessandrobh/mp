@@ -475,6 +475,15 @@ export const getPins = () =>
     pending: number;
     pending_commission_sum: string;
     price_banner_enabled: boolean;
+    calibration: {
+      factor: string;
+      source: string;
+      orders: number;
+      matched_orders: number;
+      provisional: boolean;
+      observed_rate: string | null;
+      catalog_median_rate: string | null;
+    };
   }>("/pins/today");
 export const getPinMeasurement = (by: "theme" | "product") =>
   apiGet<{ by: string; items: PinMeasurementRow[] }>(`/pins/measurement?by=${by}`);

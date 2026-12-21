@@ -40,11 +40,16 @@ class PinScore:
     priority: bool
 
 
-def commission_estimate(price: Decimal | None, rate: Decimal | None) -> Decimal | None:
-    """Comissão estimada em R$ = preço × percentual (o percentual vem como fração: 0,14)."""
+def commission_estimate(price: Decimal | None, rate: Decimal | None,
+                        factor: Decimal = Decimal(1)) -> Decimal | None:
+    """Comissão estimada em R$ = preço × percentual (a fração anunciada, 0,14) × fator.
+
+    `factor` é a calibração pela taxa realmente paga (services/commission_calibration.py); 1 =
+    percentual anunciado, sem calibrar.
+    """
     if price is None or rate is None:
         return None
-    return (Decimal(price) * Decimal(rate)).quantize(Decimal("0.01"))
+    return (Decimal(price) * Decimal(rate) * Decimal(factor)).quantize(Decimal("0.01"))
 
 
 def rejection(

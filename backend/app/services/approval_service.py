@@ -32,7 +32,7 @@ from app.models.catalog import Product
 from app.models.content import Creative
 from app.models.social import PinSheetState, PublishApproval, SocialPost
 from app.models.tracking import AffiliateLink
-from app.services import risk_service
+from app.services import commission_calibration, risk_service
 from app.services._funnel_queries import latest_snapshot
 from app.services.content_service import FORMAT, TZ
 from app.services.publishing_constants import (
@@ -127,14 +127,16 @@ def _sheet_errors(db: Session, creative_ids: list[int]) -> set[int]:
     ).scalars())
 
 
-def eligibility(snapshot, *, has_link: bool) -> tuple[Decimal | None, bool, str | None]:
+def eligibility(snapshot, *, has_link: bool,
+                factor: Decimal = Decimal(1)) -> tuple[Decimal | None, bool, str | None]:
     """(comissão estimada, prioridade, motivo de não passar). Mesmos pisos do Pin do dia.
 
     Estoque a Shopee não informa (vem nulo): só barra quando o dado existe e é zero.
     """
     if snapshot is None or snapshot.price is None:
         return None, False, "sem preço"
-    commission = pin_score.commission_estimate(snapshot.price, snapshot.commission_rate)
+    commission = pin_score.commission_estimate(
+        snapshot.price, snapshot.commission_rate, factor)
     if not has_link:
         return commission, False, "sem link orgânico"
     if snapshot.stock is not None and snapshot.stock <= 0:
@@ -232,6 +234,7 @@ def queue(
     posted = _posts_by_creative(db, channel=channel, creative_ids=ids)
     failed = _sheet_errors(db, ids)
     with_link = _pin_links(db, ids)
+    factor = commission_calibration.current(db).factor
 
     items: list[QueueItem] = []
     for creative in creatives:
@@ -250,7 +253,8 @@ def queue(
             )
         )
         # O post, quando existe, é fato consumado e prevalece sobre a decisão.
-        commission, priority, reason = eligibility(snapshot, has_link=creative.id in with_link)
+        commission, priority, reason = eligibility(
+            snapshot, has_link=creative.id in with_link, factor=factor)
         status = posted.get(creative.id) or (
             SHEET_ERROR if creative.id in failed else None
         ) or decided.get(creative.id) or PENDING
