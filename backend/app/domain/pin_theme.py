@@ -17,7 +17,7 @@ THEME_WEIGHT = {"pet": 1.15, "casa": 1.15}   # peso na ordenação por comissão
 NOISE = frozenset({
     "promocao", "promoção", "oferta", "ofertas", "frete", "gratis", "grátis", "original",
     "envio", "imediato", "imediata", "pronta", "entrega", "lancamento", "lançamento",
-    "novo", "nova", "premium", "top", "barato", "barata", "melhor", "kit", "unidade",
+    "novo", "nova", "premium", "top", "barato", "barata", "melhor", "unidade",
     "unidades", "promo", "queima", "estoque", "100%", "oficial", "importado", "importada",
     "atacado", "revenda", "brinde", "full", "hot", "sale", "outlet", "liquidacao",
     "liquidação",

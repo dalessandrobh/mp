@@ -32,18 +32,20 @@ def main(db) -> int:
     print(f"fila nova: {len(choices)} produtos; descartados: {dropped}\n")
     status = 0
 
-    fonte = db.execute(select(Product).where(Product.title.ilike("%fonte%gato%"))
-                       .order_by(Product.id)).scalars().first()
-    if fonte is None:
-        print("Fonte de Água para Gatos: não achei no catálogo")
-    else:
-        snap = content_service._latest_snapshots(db, [fonte.id]).get(fonte.id)
-        comm = pin_score.commission_estimate(snap.price, snap.commission_rate) if snap else None
-        out = fonte.id not in ids
-        print(f"Fonte de Água: preço {snap.price if snap else None}, comissão est. {comm} "
-              f"(piso R$ {pin_score.MIN_COMMISSION}) -> "
-              f"{'FORA da fila (correto)' if out else 'ENTROU NA FILA (errado)'}")
-        status |= 0 if out else 1
+    # A Fonte de Água da venda de 18/12 pode nem estar no catálogo com esse preço: o que vale é a
+    # regra aplicada aos números da venda (R$ 38,51, comissão R$ 1,96 = 5,09%).
+    price, rate = pin_score.Decimal("38.51"), pin_score.Decimal("0.0509")
+    comm = pin_score.commission_estimate(price, rate)
+    reason = pin_score.rejection(price=price, commission=comm, rating=pin_score.Decimal("4.9"),
+                                 sales_volume=5000)
+    print(f"Fonte de Água (venda 18/12): R$ {price}, comissão est. R$ {comm} -> "
+          f"{'FORA da fila (' + reason + ')' if reason else 'ENTROU NA FILA (errado)'}")
+    status |= 0 if reason else 1
+    fontes = db.execute(select(Product).where(Product.title.ilike("%fonte%gato%"))).scalars()
+    for f in fontes:
+        snap = content_service._latest_snapshots(db, [f.id]).get(f.id)
+        print(f"  no catálogo: {f.title[:60]} R$ {snap.price if snap else None} -> "
+              f"{'na fila' if f.id in ids else 'fora da fila'}")
 
     big = next((c for c in choices if c.snapshot.price >= 150
                 and c.snapshot.rating is not None and c.snapshot.rating >= 4.8), None)
