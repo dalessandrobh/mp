@@ -451,9 +451,33 @@ export type PinCard = {
   post_url: string | null;
   sheet_note: string | null;
   commission: string | null;
+  theme: string;
+  price: string | null;
+  title_before: string;
+  image_original_url: string;
+  image_price_url: string;
 };
 
-export const getPins = () => apiGet<{ items: PinCard[]; pending: number; pending_commission_sum: string }>("/pins/today");
+export type PinMeasurementRow = {
+  key: string | number;
+  label: string;
+  pins: number;
+  est_commission: string;
+  outbound_clicks: number | null;
+  sales: number | null;
+  real_commission: string | null;
+  epc: string | null;
+};
+
+export const getPins = () =>
+  apiGet<{
+    items: PinCard[];
+    pending: number;
+    pending_commission_sum: string;
+    price_banner_enabled: boolean;
+  }>("/pins/today");
+export const getPinMeasurement = (by: "theme" | "product") =>
+  apiGet<{ by: string; items: PinMeasurementRow[] }>(`/pins/measurement?by=${by}`);
 export const syncPinsSheet = () =>
   apiPost<{ rows: number; matched: number; approved: number; published: number; unmatched: number; warnings: string[]; error: string | null }>("/pins/sync-sheet");
 export const markPinPosted = (creativeId: number) =>

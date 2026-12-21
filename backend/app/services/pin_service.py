@@ -13,7 +13,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domain import pin_score
+from app.domain import pin_score, pin_theme
 from app.models.catalog import Marketplace, Product
 from app.models.content import Creative
 from app.models.social import SocialPost
@@ -40,6 +40,11 @@ class PinCard:
     posted: bool
     created_at: datetime
     commission: str | None = None  # comissão estimada em R$ (preço × percentual)
+    theme: str = "outros"
+    title_before: str = ""          # título como era (nome do anúncio), para comparar
+    image_original_url: str = ""
+    image_price_url: str = ""       # criativo com faixa de preço (só para aprovar no painel)
+    price: str | None = None
 
 
 def _marketplace_code(db: Session, product: Product) -> str:
@@ -58,7 +63,8 @@ def _pin_link(db: Session, creative_id: int) -> AffiliateLink | None:
     ).scalar_one_or_none()
 
 
-def _card(db: Session, creative: Creative, *, public_base: str, posted: bool) -> PinCard | None:
+def _card(db: Session, creative: Creative, *, public_base: str, posted: bool,
+          price_banner: bool = False) -> PinCard | None:
     product = db.get(Product, creative.product_id)
     link = _pin_link(db, creative.id)
     if product is None or link is None:
@@ -73,11 +79,12 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool) ->
     commission = (
         pin_score.commission_estimate(snap.price, snap.commission_rate) if snap else None
     )
-    image = pin_links.image_url(public_base, creative.id)
+    image = pin_links.image_url(public_base, creative.id, price=price_banner)
+    theme = pin_theme.theme_of(product.title, category)
     return PinCard(
         creative_id=creative.id,
         product_id=product.id,
-        title=content_service._short_title(product.title, content_service.MAX_PIN_TITLE),
+        title=pin_theme.search_title(product.title, theme, category),
         board=content_service._board_name(category),
         description=description,
         link=tracked,
@@ -86,10 +93,16 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool) ->
         posted=posted,
         created_at=creative.created_at,
         commission=str(commission) if commission is not None else None,
+        theme=theme,
+        title_before=content_service._short_title(product.title, content_service.MAX_PIN_TITLE),
+        image_original_url=pin_links.image_url(public_base, creative.id),
+        image_price_url=pin_links.image_url(public_base, creative.id, price=True),
+        price=str(snap.price) if snap and snap.price is not None else None,
     )
 
 
-def recent(db: Session, *, public_base: str, now: datetime | None = None) -> list[PinCard]:
+def recent(db: Session, *, public_base: str, now: datetime | None = None,
+           price_banner: bool = False) -> list[PinCard]:
     now = now or datetime.now(UTC)
     start = datetime.combine(now.astimezone(content_service.TZ).date(), datetime.min.time(),
                              content_service.TZ) - timedelta(days=WINDOW_DAYS - 1)
@@ -110,7 +123,8 @@ def recent(db: Session, *, public_base: str, now: datetime | None = None) -> lis
     cards = [
         card
         for c in creatives
-        if (card := _card(db, c, public_base=public_base, posted=c.id in posted)) is not None
+        if (card := _card(db, c, public_base=public_base, posted=c.id in posted,
+                          price_banner=price_banner)) is not None
     ]
     # O que ainda falta postar vem primeiro; dentro de cada grupo, a ordem do pacote.
     return sorted(cards, key=lambda c: (c.posted, c.creative_id))

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 MIN_COMMISSION = Decimal("5.00")        # abaixo disso o produto não entra
-PRIORITY_COMMISSION = Decimal("8.00")   # a partir daqui passa na frente
+PRIORITY_COMMISSION = Decimal("10.00")  # a partir daqui passa na frente
 MIN_RATING = Decimal("4.7")
 # A API não traz a contagem de avaliações (`rating_count` vem nulo em todos os produtos), e nota
 # 5,00 com poucas vendas quase sempre é amostra minúscula. Vendidos é o substituto disponível.

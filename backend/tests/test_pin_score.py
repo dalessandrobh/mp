@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 
 from app.adapters.marketplace.mock.adapter import MockAdapter
-from app.domain import pin_score
+from app.domain import pin_score, pin_theme
 from app.models.catalog import ProductSnapshot
 from app.services import content_service
 from tests.conftest import make_qualify_for_pin
@@ -53,8 +53,8 @@ def test_commission_weighs_more_than_anything_else():
     assert _score("9").score > _score("8").score > _score("6").score
 
 
-def test_eight_reais_or_more_is_priority():
-    assert _score("8").priority and not _score("7.99").priority
+def test_ten_reais_or_more_is_priority():
+    assert _score("10").priority and not _score("9.99").priority
 
 
 def test_real_discount_and_preferred_niche_raise_the_score():
@@ -116,7 +116,8 @@ def test_selected_products_come_with_commission_and_score_best_first(db, pins):
 
     assert len(choices) == 3
     assert all(c.commission >= pin_score.MIN_COMMISSION for c in choices)
-    keys = [(not c.priority, -c.score) for c in choices]
+    keys = [(not c.priority, not c.in_price_range,
+             -float(c.commission) * pin_theme.theme_weight(c.theme)) for c in choices]
     assert keys == sorted(keys)
 
 

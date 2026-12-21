@@ -13,8 +13,13 @@ from urllib.parse import quote
 PIN_IT = "https://www.pinterest.com/pin/create/button/"
 
 
-def image_url(public_base: str, creative_id: int) -> str:
-    """Imagem do pin servida pelo nosso domínio (2:3), não pelo CDN do marketplace."""
+def image_url(public_base: str, creative_id: int, *, price: bool = False) -> str:
+    """Imagem do pin servida pelo nosso domínio (2:3), não pelo CDN do marketplace.
+
+    `price=True` é a versão com a faixa de preço; a original continua em `/img/<id>.jpg`.
+    """
+    if price:
+        return f"{public_base}/img/{creative_id}/preco.jpg"
     return f"{public_base}/img/{creative_id}.jpg"
 
 

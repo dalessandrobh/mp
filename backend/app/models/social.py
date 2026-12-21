@@ -12,14 +12,17 @@ a linha é mutável e única por provedor, e o histórico que importa (quando re
 falta) vai para o log e para o alerta.
 """
 
-from datetime import datetime
+from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
+    Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
+    Numeric,
     Text,
     UniqueConstraint,
     func,
@@ -128,5 +131,34 @@ class PinSheetState(Base):
     sheet_status: Mapped[str] = mapped_column(Text, nullable=False)
     post_url: Mapped[str | None] = mapped_column(Text)
     synced_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class PinMeasurement(Base):
+    """Uma linha por pin gerado: o que foi feito (preço, comissão, board, tema, link) e, depois,
+    os cliques de saída e as vendas importados. Serve para medir clique por tema e EPC
+    (comissão por clique) por produto e por tema.
+
+    Cliques de saída (do Pinterest) e vendas NÃO são medidos pelo MP: ficam nulos até alguém
+    importar; nulo é "sem dado", nunca zero.
+    """
+
+    __tablename__ = "pin_measurements"
+
+    creative_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("creatives.id"), primary_key=True)
+    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    est_commission: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    board: Mapped[str | None] = mapped_column(Text)
+    theme: Mapped[str] = mapped_column(Text, nullable=False)
+    link: Mapped[str | None] = mapped_column(Text)
+    outbound_clicks: Mapped[int | None] = mapped_column(Integer)
+    sales: Mapped[int | None] = mapped_column(Integer)
+    real_commission: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    imported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

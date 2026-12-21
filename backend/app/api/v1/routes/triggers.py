@@ -546,7 +546,11 @@ def trigger_content_generation(
             public_base=settings.public_base,
             min_days_between=settings.content_min_days_between,
             max_price=settings.content_max_price,
+            price_banner=settings.pin_price_banner,
         )
+        result.packages, revalidated = content_service.revalidate_packages(
+            db, result.packages)
+        result.warnings.extend(revalidated)
         summary = {
             "excluded_brand": result.excluded_brand, "excluded_price": result.excluded_price,
             "created": result.created, "llm_used": result.llm_used,

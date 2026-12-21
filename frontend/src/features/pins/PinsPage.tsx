@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { getPins, markPinPosted, syncPinsSheet, type PinCard } from "../../lib/api";
+import { getPinMeasurement, getPins, markPinPosted, syncPinsSheet, type PinCard } from "../../lib/api";
 
 // Campo com o texto já selecionável de uma vez (um toque seleciona tudo) e botão de copiar.
 function CopyField({ label, value, multiline = false }: { label: string; value: string; multiline?: boolean }) {
@@ -40,7 +40,83 @@ function CopyField({ label, value, multiline = false }: { label: string; value: 
   );
 }
 
-function PinItem({ pin, onPosted }: { pin: PinCard; onPosted: () => void }) {
+function BeforeAfter({ pin, bannerOn }: { pin: PinCard; bannerOn: boolean }) {
+  return (
+    <details className="rounded border border-slate-700 p-3 text-sm text-slate-200">
+      <summary className="cursor-pointer font-medium">
+        Antes e depois (criativo com preço e título de busca) · tema: {pin.theme}
+      </summary>
+      <p className="mt-2 text-xs text-slate-400">
+        {bannerOn
+          ? "O criativo com preço está LIGADO: é a imagem que vai para a planilha."
+          : "O criativo com preço está desligado: a planilha segue com a imagem original. Aprove aqui e ligue com PIN_PRICE_BANNER=true."}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-4">
+        <figure className="space-y-1">
+          <img src={pin.image_original_url} alt="" loading="lazy" className="h-64 w-44 rounded bg-slate-800 object-cover" />
+          <figcaption className="text-xs text-slate-400">Antes (original)</figcaption>
+        </figure>
+        <figure className="space-y-1">
+          <img src={pin.image_price_url} alt="" loading="lazy" className="h-64 w-44 rounded bg-slate-800 object-cover" />
+          <figcaption className="text-xs text-slate-400">Depois (com preço)</figcaption>
+        </figure>
+        <div className="min-w-[14rem] flex-1 space-y-2 text-xs">
+          <div>
+            <div className="text-slate-400">Título antes</div>
+            <div className="rounded bg-slate-900 p-2">{pin.title_before}</div>
+          </div>
+          <div>
+            <div className="text-slate-400">Título de busca (depois)</div>
+            <div className="rounded bg-slate-900 p-2">{pin.title}</div>
+          </div>
+        </div>
+      </div>
+    </details>
+  );
+}
+
+function Measurement() {
+  const q = useQuery({ queryKey: ["pin-measurement", "theme"], queryFn: () => getPinMeasurement("theme") });
+  const rows = q.data?.items ?? [];
+  return (
+    <section className="space-y-2">
+      <h2 className="font-medium text-slate-100">Clique de saída por tema</h2>
+      <p className="text-xs text-slate-400">
+        Cliques de saída do Pinterest e vendas entram por importação; enquanto não entram aparece “sem
+        dado”. EPC = comissão real ÷ cliques de saída.
+      </p>
+      {q.isError && <p role="alert" className="text-sm text-red-300">{(q.error as Error).message}</p>}
+      {rows.length > 0 && (
+        <table className="w-full text-left text-xs text-slate-200">
+          <thead className="text-slate-400">
+            <tr>
+              <th>Tema</th>
+              <th>Pins</th>
+              <th>Comissão est.</th>
+              <th>Cliques de saída</th>
+              <th>Vendas</th>
+              <th>EPC</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={String(r.key)} className="border-t border-slate-800">
+                <td>{r.label}</td>
+                <td>{r.pins}</td>
+                <td>R$ {Number(r.est_commission).toFixed(2).replace(".", ",")}</td>
+                <td>{r.outbound_clicks ?? "sem dado"}</td>
+                <td>{r.sales ?? "sem dado"}</td>
+                <td>{r.epc ? `R$ ${Number(r.epc).toFixed(2).replace(".", ",")}` : "sem dado"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function PinItem({ pin, onPosted, bannerOn }: { pin: PinCard; onPosted: () => void; bannerOn: boolean }) {
   const mark = useMutation({ mutationFn: () => markPinPosted(pin.creative_id), onSuccess: onPosted });
 
   return (
@@ -106,6 +182,7 @@ function PinItem({ pin, onPosted }: { pin: PinCard; onPosted: () => void }) {
         <CopyField label="Quadro sugerido" value={pin.board ?? "escolha você"} />
         <CopyField label="URL da imagem" value={pin.image_url} />
       </div>
+      <BeforeAfter pin={pin} bannerOn={bannerOn} />
     </li>
   );
 }
@@ -171,10 +248,12 @@ export default function PinsPage() {
               <PinItem
                 key={pin.creative_id}
                 pin={pin}
+                bannerOn={pins.data.price_banner_enabled}
                 onPosted={() => queryClient.invalidateQueries({ queryKey: ["pins"] })}
               />
             ))}
           </ul>
+          <Measurement />
         </>
       )}
     </div>

@@ -83,6 +83,9 @@ class Settings(BaseSettings):
     # Base das URLs /go/{sub_id} e /l que entram em post e pin. Sem isso o conteúdo sai
     # com o link de afiliado cru, que os Termos 4.3(k) não deixam indexar.
     public_base_url: str = ""
+    # Criativo com faixa de preço no pin (coluna "Link da imagem" da planilha). Desligado até o
+    # dono aprovar o antes/depois no painel; a original continua em /img/<id>.jpg.
+    pin_price_banner: bool = False
     # Sal do hash do visitante. Vazio cai no JWT_SECRET: o importante é não ser constante
     # entre instalações, senão o mesmo IP produz o mesmo hash em qualquer lugar.
     click_hash_salt: str = ""

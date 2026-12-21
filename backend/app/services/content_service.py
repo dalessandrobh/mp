@@ -30,13 +30,13 @@ from sqlalchemy.orm import Session
 from app.adapters.llm.base import LLMAdapter, LLMError
 from app.adapters.marketplace.base import MarketplaceAdapter
 from app.adapters.social.base import fit
-from app.domain import brand_risk, content_fit, pin_score
+from app.domain import brand_risk, content_fit, pin_score, pin_theme
 from app.domain.enums import ProductState
 from app.models.ai import LlmCall
 from app.models.catalog import Category, Marketplace, Product, ProductSnapshot
 from app.models.content import Creative
 from app.models.tracking import AffiliateLink
-from app.services import ev_scoring, pin_links, tracking_service
+from app.services import ev_scoring, pin_links, pin_measurement_service, tracking_service
 from app.services._funnel_queries import products_in_state
 
 logger = logging.getLogger(__name__)
@@ -432,6 +432,8 @@ class PinChoice:
     commission: Decimal
     score: float
     priority: bool
+    theme: str = "outros"
+    in_price_range: bool = True
 
 
 def _latest_snapshots(db: Session, product_ids: list[int]) -> dict[int, ProductSnapshot]:
@@ -478,7 +480,8 @@ def choose_for_pin(
             )
         ).all()
     }
-    dropped = {"sem_dados": 0, "marca": 0, "preco_acima_do_teto": 0, "comissao_ou_nota": 0}
+    dropped = {"sem_dados": 0, "marca": 0, "preco_acima_do_teto": 0, "comissao_ou_nota": 0,
+               "sem_estoque": 0}
     choices: list[PinChoice] = []
     for product in candidates:
         snap = snapshots.get(product.id)
@@ -487,6 +490,9 @@ def choose_for_pin(
             continue
         if brand_risk.brands_in(product.title):
             dropped["marca"] += 1
+            continue
+        if snap.stock is not None and snap.stock <= 0:
+            dropped["sem_estoque"] += 1   # esgotado/indisponível (a Shopee quase nunca informa)
             continue
         if max_price and snap.price > max_price:
             dropped["preco_acima_do_teto"] += 1
@@ -505,8 +511,15 @@ def choose_for_pin(
             commission=commission, rating=snap.rating, sales_volume=snap.sales_volume,
             price=snap.price, original_price=snap.original_price, niche=niche,
         )
-        choices.append(PinChoice(product, snap, commission, scored.score, scored.priority))
-    choices.sort(key=lambda c: (not c.priority, -c.score, c.product.id))
+        theme = pin_theme.theme_of(product.title, name)
+        in_range = pin_score.PRICE_PREFERRED_MIN <= snap.price <= pin_score.PRICE_PREFERRED_MAX
+        choices.append(PinChoice(product, snap, commission, scored.score, scored.priority,
+                                 theme, in_range))
+    # Ordem: prioridade (R$ 10+), faixa de preço preferida, e então COMISSÃO ESTIMADA em R$
+    # (com peso extra para pet e casa/utilidades); o score só desempata. Desconto % não ordena.
+    choices.sort(key=lambda c: (
+        not c.priority, not c.in_price_range,
+        -float(c.commission) * pin_theme.theme_weight(c.theme), -c.score, c.product.id))
     return choices, dropped
 
 
@@ -521,6 +534,7 @@ def generate_daily_package(
     public_base: str = "",
     min_days_between: int = 0,
     max_price: Decimal | None = None,
+    price_banner: bool = False,
     now: datetime | None = None,
 ) -> ContentResult:
     now = now or datetime.now(UTC)
@@ -612,7 +626,9 @@ def generate_daily_package(
 
         category_name = _category_name(db, product, adapter.code)
         tags =" ".join(_hashtags(product, extra_tags, category_name))
-        title = _short_title(facts["produto"], MAX_PIN_TITLE)
+        title = pin_theme.search_title(product.title, choice.theme, category_name)
+        title = _without_brand(title)[:MAX_PIN_TITLE] or _short_title(
+            facts["produto"], MAX_PIN_TITLE)
         description = _pin_description(caption, tags)
         creative.description = description  # o painel usa este texto, igual ao do pacote
         # O link que vai para o post é o NOSSO redirect, não o link de afiliado: é ele que
@@ -625,6 +641,10 @@ def generate_daily_package(
                 "NÃO será medido"
             )
         board = _board_name(category_name)
+        pin_measurement_service.record(
+            db, creative_id=creative.id, product_id=product.id, day=now.astimezone(TZ).date(),
+            price=snapshot.price, est_commission=choice.commission, board=board,
+            theme=choice.theme, link=tracked_url)
         board_line = f"*Board sugerido (onde salvar):*\n{board}\n\n" if board else ""
 
         # Os campos, na ordem em que o formulário de criar pin os pede.
@@ -639,7 +659,7 @@ def generate_daily_package(
             # Um toque: abre o Pinterest com imagem, link e descrição já preenchidos.
             message += "\n\n*Abrir no Pinterest (1 toque):*\n" + pin_links.pin_it_url(
                 link=tracked_url,
-                image=pin_links.image_url(public_base, creative.id),
+                image=pin_links.image_url(public_base, creative.id, price=price_banner),
                 description=description,
             )
         if ads_url:
@@ -661,8 +681,17 @@ def generate_daily_package(
                 "product_id": product.id, "creative_id": creative.id, "sub_id": link.sub_id,
                 "image_url": product.image_url, "caption": message,
                 "pin_image_url": (
-                    pin_links.image_url(public_base, creative.id) if public_base else None
-                ), "generated_by": generated_by,
+                    pin_links.image_url(public_base, creative.id, price=price_banner)
+                    if public_base else None
+                ),
+                "image_original_url": (
+                    pin_links.image_url(public_base, creative.id) if public_base else None),
+                "image_price_url": (
+                    pin_links.image_url(public_base, creative.id, price=True)
+                    if public_base else None),
+                "theme": choice.theme,
+                "title_before": _short_title(facts["produto"], MAX_PIN_TITLE),
+                "generated_by": generated_by,
                 "tracked_url": tracked_url, "ads_url": ads_url, "title": title,
                 "description": description,
                 "board": board, "video_script": _video_script(facts),
@@ -676,3 +705,34 @@ def generate_daily_package(
             }
         )
     return result
+
+
+def revalidate_packages(db: Session, packages: list[dict]) -> tuple[list[dict], list[str]]:
+    """Última checagem ANTES de enfileirar (planilha): o último snapshot ainda passa nos pisos?
+
+    Esgotado/indisponível, comissão abaixo do piso ou nota abaixo do mínimo derrubam o pin do
+    pacote (ele fica no painel, mas não vai para a fila). Preço e comissão do pacote seguem o
+    snapshot mais novo.
+    """
+    snaps = _latest_snapshots(db, [p["product_id"] for p in packages])
+    kept: list[dict] = []
+    warnings: list[str] = []
+    for package in packages:
+        snap = snaps.get(package["product_id"])
+        reason = None
+        commission = None
+        if snap is None or snap.price is None:
+            reason = "sem preço"
+        elif snap.stock is not None and snap.stock <= 0:
+            reason = "esgotado/indisponível"
+        else:
+            commission = pin_score.commission_estimate(snap.price, snap.commission_rate)
+            reason = pin_score.rejection(
+                price=snap.price, commission=commission, rating=snap.rating,
+                sales_volume=snap.sales_volume)
+        if reason:
+            warnings.append(f"pin do produto {package['product_id']} fora da fila: {reason}")
+            continue
+        package = {**package, "price": float(snap.price), "commission": float(commission)}
+        kept.append(package)
+    return kept, warnings
