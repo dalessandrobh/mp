@@ -153,7 +153,7 @@ class PinMeasurement(Base):
     price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
     est_commission: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     board: Mapped[str | None] = mapped_column(Text)
-    theme: Mapped[str] = mapped_column(Text, nullable=False)
+    theme: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     link: Mapped[str | None] = mapped_column(Text)
     outbound_clicks: Mapped[int | None] = mapped_column(Integer)
     sales: Mapped[int | None] = mapped_column(Integer)
