@@ -481,6 +481,7 @@ export const getPins = () =>
       orders: number;
       matched_orders: number;
       provisional: boolean;
+      cap: string | null;
       observed_rate: string | null;
       catalog_median_rate: string | null;
     };

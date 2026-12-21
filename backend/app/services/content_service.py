@@ -476,7 +476,8 @@ def choose_for_pin(
     avisa. Estoque não é filtrado porque a API da Shopee não informa estoque (vem sempre
     vazio); produto fora do ar perde o link e cai em `skipped` na geração.
     """
-    factor = commission_calibration.current(db).factor
+    cal = commission_calibration.current(db)
+    factor, cap = cal.factor, cal.cap
     candidates = _eligible(db, adapter, now, min_days_between=min_days_between, unsorted=True)
     snapshots = _latest_snapshots(db, [p.id for p in candidates])
     category_names = {
@@ -504,7 +505,7 @@ def choose_for_pin(
         if max_price and snap.price > max_price:
             dropped["preco_acima_do_teto"] += 1
             continue
-        commission = pin_score.commission_estimate(snap.price, snap.commission_rate, factor)
+        commission = pin_score.commission_estimate(snap.price, snap.commission_rate, factor, cap)
         if pin_score.rejection(
             price=snap.price, commission=commission, rating=snap.rating,
             sales_volume=snap.sales_volume,
@@ -722,7 +723,8 @@ def revalidate_packages(db: Session, packages: list[dict]) -> tuple[list[dict], 
     snapshot mais novo.
     """
     snaps = _latest_snapshots(db, [p["product_id"] for p in packages])
-    factor = commission_calibration.current(db).factor
+    cal = commission_calibration.current(db)
+    factor, cap = cal.factor, cal.cap
     kept: list[dict] = []
     warnings: list[str] = []
     for package in packages:
@@ -734,7 +736,8 @@ def revalidate_packages(db: Session, packages: list[dict]) -> tuple[list[dict], 
         elif snap.stock is not None and snap.stock <= 0:
             reason = "esgotado/indisponível"
         else:
-            commission = pin_score.commission_estimate(snap.price, snap.commission_rate, factor)
+            commission = pin_score.commission_estimate(
+                snap.price, snap.commission_rate, factor, cap)
             reason = pin_score.rejection(
                 price=snap.price, commission=commission, rating=snap.rating,
                 sales_volume=snap.sales_volume)

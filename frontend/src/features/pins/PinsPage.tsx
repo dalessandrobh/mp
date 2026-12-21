@@ -225,7 +225,7 @@ export default function PinsPage() {
             <strong>{Number(pins.data.calibration.factor).toFixed(2).replace(".", ",")}</strong> sobre o percentual
             anunciado ({pins.data.calibration.source}).{" "}
             {pins.data.calibration.observed_rate &&
-              `Taxa média paga: ${(Number(pins.data.calibration.observed_rate) * 100).toFixed(1).replace(".", ",")}% em ${pins.data.calibration.orders} pedido(s).`}
+              `Teto de ${pins.data.calibration.cap ? (Number(pins.data.calibration.cap) * 100).toFixed(1).replace(".", ",") : "—"}% (maior taxa já paga). Taxa média paga: ${(Number(pins.data.calibration.observed_rate) * 100).toFixed(1).replace(".", ",")}% em ${pins.data.calibration.orders} pedido(s).`}
           </p>
           <div className="flex flex-wrap items-center gap-3">
             <button

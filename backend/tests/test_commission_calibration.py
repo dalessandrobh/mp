@@ -88,3 +88,13 @@ def test_estimate_and_selection_use_the_factor(db):
     finally:
         get_settings().commission_calibration_override = None
     assert p.id not in [c.product.id for c in after]
+
+
+def test_cap_is_highest_paid_rate_and_limits_the_estimate(db, ready):
+    for n, paid in enumerate(("3", "5", "8")):
+        _order(db, f"T{n}", "100", paid)
+    c = cal.current(db)
+    assert c.cap == D("0.0800")
+    assert pin_score.commission_estimate(D("200"), D("0.48"), D("0.549"), c.cap) == D("16.00")
+    assert pin_score.commission_estimate(D("200"), D("0.04"), D("0.549"), c.cap) == D("4.39")
+    assert c.apply(D("0.48")) == D("0.08")

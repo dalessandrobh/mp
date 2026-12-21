@@ -68,6 +68,7 @@ def _calibration(db: Session) -> dict:
     c = commission_calibration.current(db)
     return {"factor": str(c.factor), "source": c.source, "orders": c.orders,
             "matched_orders": c.matched_orders, "provisional": c.provisional,
+            "cap": str(c.cap) if c.cap is not None else None,
             "observed_rate": str(c.observed_rate.quantize(Decimal("0.0001")))
             if c.observed_rate is not None else None,
             "catalog_median_rate": str(c.catalog_median_rate.quantize(Decimal("0.0001")))

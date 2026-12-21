@@ -9,11 +9,13 @@ Como calibra (fator k, de 0,2 a 1,0; nunca aumenta a estimativa):
 * Com menos que isso: k PROVISÓRIO = taxa média realmente paga ÷ mediana anunciada do catálogo
   (assume que os produtos comprados são típicos do catálogo).
 * Sem pedidos válidos: k = 1 (sem calibração) e a tela avisa.
+* Teto: o percentual calibrado nunca passa da MAIOR taxa que um item de pedido real já pagou
+  (hoje 8%), porque percentual anunciado de 30% ou 48% nunca apareceu no extrato.
 O dono pode fixar o fator em COMMISSION_CALIBRATION_FACTOR (por exemplo 0.55).
 Pedido cancelado, inválido ou com fraude fica fora, como no Financeiro.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 from statistics import median
 
@@ -39,9 +41,13 @@ class Calibration:
     observed_rate: Decimal | None     # comissão paga ÷ valor dos pedidos
     catalog_median_rate: Decimal | None
     provisional: bool
+    cap: Decimal | None = None        # teto de percentual: a maior taxa já paga por um item
 
     def apply(self, rate: Decimal | None) -> Decimal | None:
-        return None if rate is None else Decimal(rate) * self.factor
+        if rate is None:
+            return None
+        effective = Decimal(rate) * self.factor
+        return min(effective, self.cap) if self.cap is not None else effective
 
 
 NEUTRAL = Calibration(Decimal("1"), "sem calibração", 0, 0, None, None, False)
@@ -72,6 +78,18 @@ def _items(db: Session) -> list[tuple[str, Decimal, Decimal, str]]:
 
 
 def current(db: Session) -> Calibration:
+    return _with_cap(_current(db), _items(db))
+
+
+def _with_cap(c: Calibration, items: list) -> Calibration:
+    """Teto = maior taxa paga por um item em pedido válido; só vale com pedidos suficientes."""
+    if c.orders < MIN_ORDERS:
+        return c
+    top = max((i[2] / i[1] for i in items), default=None)
+    return replace(c, cap=top.quantize(Decimal("0.0001")) if top is not None else None)
+
+
+def _current(db: Session) -> Calibration:
     override = get_settings().commission_calibration_override
     items = _items(db)
     orders = {i[0] for i in items}

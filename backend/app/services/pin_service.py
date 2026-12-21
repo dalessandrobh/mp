@@ -65,7 +65,8 @@ def _pin_link(db: Session, creative_id: int) -> AffiliateLink | None:
 
 
 def _card(db: Session, creative: Creative, *, public_base: str, posted: bool,
-          price_banner: bool = False, factor: Decimal = Decimal(1)) -> PinCard | None:
+          price_banner: bool = False, factor: Decimal = Decimal(1),
+          cap: Decimal | None = None) -> PinCard | None:
     product = db.get(Product, creative.product_id)
     link = _pin_link(db, creative.id)
     if product is None or link is None:
@@ -78,7 +79,8 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool,
     tracked = f"{public_base}/go/{link.sub_id}"
     snap = latest_snapshot(db, product.id)
     commission = (
-        pin_score.commission_estimate(snap.price, snap.commission_rate, factor) if snap else None
+        pin_score.commission_estimate(snap.price, snap.commission_rate, factor, cap)
+        if snap else None
     )
     image = pin_links.image_url(public_base, creative.id, price=price_banner)
     theme = pin_theme.theme_of(product.title, category)
@@ -105,7 +107,8 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool,
 def recent(db: Session, *, public_base: str, now: datetime | None = None,
            price_banner: bool = False) -> list[PinCard]:
     now = now or datetime.now(UTC)
-    factor = commission_calibration.current(db).factor
+    cal = commission_calibration.current(db)
+    factor, cap = cal.factor, cal.cap
     start = datetime.combine(now.astimezone(content_service.TZ).date(), datetime.min.time(),
                              content_service.TZ) - timedelta(days=WINDOW_DAYS - 1)
     creatives = db.execute(
@@ -126,7 +129,7 @@ def recent(db: Session, *, public_base: str, now: datetime | None = None,
         card
         for c in creatives
         if (card := _card(db, c, public_base=public_base, posted=c.id in posted,
-                          price_banner=price_banner, factor=factor)) is not None
+                          price_banner=price_banner, factor=factor, cap=cap)) is not None
     ]
     # O que ainda falta postar vem primeiro; dentro de cada grupo, a ordem do pacote.
     return sorted(cards, key=lambda c: (c.posted, c.creative_id))

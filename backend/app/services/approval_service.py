@@ -128,7 +128,8 @@ def _sheet_errors(db: Session, creative_ids: list[int]) -> set[int]:
 
 
 def eligibility(snapshot, *, has_link: bool,
-                factor: Decimal = Decimal(1)) -> tuple[Decimal | None, bool, str | None]:
+                factor: Decimal = Decimal(1),
+                cap: Decimal | None = None) -> tuple[Decimal | None, bool, str | None]:
     """(comissão estimada, prioridade, motivo de não passar). Mesmos pisos do Pin do dia.
 
     Estoque a Shopee não informa (vem nulo): só barra quando o dado existe e é zero.
@@ -136,7 +137,7 @@ def eligibility(snapshot, *, has_link: bool,
     if snapshot is None or snapshot.price is None:
         return None, False, "sem preço"
     commission = pin_score.commission_estimate(
-        snapshot.price, snapshot.commission_rate, factor)
+        snapshot.price, snapshot.commission_rate, factor, cap)
     if not has_link:
         return commission, False, "sem link orgânico"
     if snapshot.stock is not None and snapshot.stock <= 0:
@@ -234,7 +235,8 @@ def queue(
     posted = _posts_by_creative(db, channel=channel, creative_ids=ids)
     failed = _sheet_errors(db, ids)
     with_link = _pin_links(db, ids)
-    factor = commission_calibration.current(db).factor
+    cal = commission_calibration.current(db)
+    factor, cap = cal.factor, cal.cap
 
     items: list[QueueItem] = []
     for creative in creatives:
@@ -254,7 +256,7 @@ def queue(
         )
         # O post, quando existe, é fato consumado e prevalece sobre a decisão.
         commission, priority, reason = eligibility(
-            snapshot, has_link=creative.id in with_link, factor=factor)
+            snapshot, has_link=creative.id in with_link, factor=factor, cap=cap)
         status = posted.get(creative.id) or (
             SHEET_ERROR if creative.id in failed else None
         ) or decided.get(creative.id) or PENDING

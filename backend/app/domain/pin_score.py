@@ -41,15 +41,20 @@ class PinScore:
 
 
 def commission_estimate(price: Decimal | None, rate: Decimal | None,
-                        factor: Decimal = Decimal(1)) -> Decimal | None:
+                        factor: Decimal = Decimal(1),
+                        cap: Decimal | None = None) -> Decimal | None:
     """Comissão estimada em R$ = preço × percentual (a fração anunciada, 0,14) × fator.
 
     `factor` é a calibração pela taxa realmente paga (services/commission_calibration.py); 1 =
-    percentual anunciado, sem calibrar.
+    percentual anunciado, sem calibrar. `cap` é o teto de percentual: a maior taxa que um pedido
+    real já pagou (nenhum pedido pagou mais que isso, então prometer mais seria chute).
     """
     if price is None or rate is None:
         return None
-    return (Decimal(price) * Decimal(rate) * Decimal(factor)).quantize(Decimal("0.01"))
+    effective = Decimal(rate) * Decimal(factor)
+    if cap is not None:
+        effective = min(effective, Decimal(cap))
+    return (Decimal(price) * effective).quantize(Decimal("0.01"))
 
 
 def rejection(
