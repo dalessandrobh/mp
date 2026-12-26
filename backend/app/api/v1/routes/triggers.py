@@ -576,7 +576,9 @@ def trigger_content_generation(
                 )
                 sheet_error = delivered.error
                 summary["sheet"] = {"written": delivered.written,
-                                    "duplicates": delivered.duplicates}
+                                    "duplicates": delivered.duplicates,
+                                    "rejected": delivered.rejected}
+                warnings.extend(f"planilha: linha recusada, {m}" for m in delivered.rejected)
                 items = []
             if sheet_error:
                 summary["sheet_error"] = sheet_error

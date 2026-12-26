@@ -146,7 +146,8 @@ def test_pins_today_lists_cards_and_marking_posted_is_idempotent(client, db, tes
     body = client.get("/api/v1/pins/today", headers=_auth()).json()
     assert len(body["items"]) == 3 and body["pending"] == 3
     first = body["items"][0]
-    assert first["link"].startswith(f"{BASE}/go/") and first["link"].endswith("pin")
+    assert "/go/" not in first["link"] and not first["link"].startswith(BASE)
+    assert "%2Fgo%2F" not in first["pin_it_url"]
     assert first["image_url"] == f"{BASE}/img/{first['creative_id']}.jpg"
     assert first["pin_it_url"].startswith("https://www.pinterest.com/pin/create/button/?")
     assert "#publi" in first["description"]

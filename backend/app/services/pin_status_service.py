@@ -83,16 +83,21 @@ def states(db: Session, creative_ids: list[int], *, channel: str = CHANNEL) -> d
 
 
 def _creative_for_link(db: Session, link: str) -> int | None:
-    """`.../go/<sub_id>` -> criativo do link `pin`. Qualquer outra coisa não casa."""
-    if "/go/" not in link:
-        return None
-    sub_id = link.rsplit("/go/", 1)[1].split("?")[0].strip("/ ")
-    row = db.execute(
+    """Link da coluna E -> criativo do canal `pin`.
+
+    Linha nova traz o link de afiliado final (casa com `short_url`); linha antiga traz
+    `.../go/<sub_id>` (casa pelo sub_id). Qualquer outra coisa não casa.
+    """
+    if "/go/" in link:
+        sub_id = link.rsplit("/go/", 1)[1].split("?")[0].strip("/ ")
+        cond = AffiliateLink.sub_id == sub_id
+    else:
+        cond = AffiliateLink.short_url == link
+    return db.execute(
         select(AffiliateLink.creative_id).where(
-            AffiliateLink.sub_id == sub_id, AffiliateLink.channel == CHANNEL,
-            AffiliateLink.revoked_at.is_(None))
+            cond, AffiliateLink.channel == CHANNEL, AffiliateLink.revoked_at.is_(None)
+        ).limit(1)
     ).scalar_one_or_none()
-    return row
 
 
 def sync_from_sheet(

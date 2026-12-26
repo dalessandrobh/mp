@@ -277,6 +277,17 @@ def test_endpoint_needs_idempotency_key_and_respects_autonomy(db, testing_produc
 # ---------- a marca Shopee nunca aparece (Termos de Afiliados 2.3(a)) ----------
 
 
+def _without_link(package):
+    """Legenda sem o link de afiliado (que carrega o domínio do marketplace por obrigação)."""
+    from urllib.parse import quote
+
+    text = package["caption"]
+    for url in (package["affiliate_url"], package.get("ads_url")):
+        if url:
+            text = text.replace(url, "").replace(quote(url, safe=""), "")
+    return text
+
+
 def test_template_package_never_contains_the_marketplace_brand(db, testing_products):
     testing_products[0].title = "Shopee Choice Bicicleta Ergométrica da SHOPEE Premium"
     testing_products[0].category_path = ["Shopee Mall", "Esporte e Lazer"]
@@ -284,7 +295,7 @@ def test_template_package_never_contains_the_marketplace_brand(db, testing_produ
     result = _run(db)
 
     for package in result.packages:
-        assert "shopee" not in package["caption"].lower()
+        assert "shopee" not in _without_link(package).lower()
     first = next(p for p in result.packages if p["product_id"] == testing_products[0].id)
     assert "Bicicleta Ergométrica" in first["caption"] and "#esporteelazer" in first["caption"]
 
@@ -296,7 +307,7 @@ def test_llm_text_or_tags_naming_the_brand_are_not_accepted(db, testing_products
 
     bad_tag = FakeLLM(json.dumps({"hook": "Olha", "caption": "Bom.", "hashtags": ["shopeefinds"]}))
     result = _run(db, bad_tag, count=1)
-    assert result.llm_used == 1 and "shopee" not in result.packages[0]["caption"].lower()
+    assert result.llm_used == 1 and "shopee" not in _without_link(result.packages[0]).lower()
 
 
 # ---------- formato do pin (Pinterest) ----------
@@ -453,7 +464,7 @@ def test_the_marketplace_brand_never_reaches_the_board_name(db, testing_products
     package = _run(db).packages[0]
 
     assert "shopee" not in package["board"].lower()
-    assert "shopee" not in package["caption"].lower()
+    assert "shopee" not in _without_link(package).lower()
 
 
 def test_the_mock_catalog_already_returns_category_names(db, testing_products):

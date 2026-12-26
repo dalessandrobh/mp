@@ -72,7 +72,7 @@ class MockAdapter(MarketplaceAdapter):
         self, *, origin_url: str, sub_ids: tuple[str, ...]
     ) -> AffiliateLink:
         digest = hashlib.sha256("|".join((origin_url, *sub_ids)).encode()).hexdigest()[:10]
-        return AffiliateLink(short_url=f"https://mock.example/s/{digest}", sub_ids=sub_ids)
+        return AffiliateLink(short_url=f"https://s.shopee.com.br/{digest}", sub_ids=sub_ids)
 
     def fetch_conversions(
         self, *, since: date, until: date, hint_sub_ids: Sequence[str] = ()

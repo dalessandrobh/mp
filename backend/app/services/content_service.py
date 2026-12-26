@@ -661,12 +661,12 @@ def generate_daily_package(
             f"{board_line}"
             f"*Título do pin:*\n{title}\n\n"
             f"*Descrição (copie e cole):*\n{description}\n\n"
-            f"*Link de destino — PIN ORGÂNICO (campo \"Link\" do pin):*\n{tracked_url}"
+            f"*Link de destino — PIN ORGÂNICO (campo \"Link\" do pin):*\n{link.short_url}"
         )
         if public_base:
             # Um toque: abre o Pinterest com imagem, link e descrição já preenchidos.
             message += "\n\n*Abrir no Pinterest (1 toque):*\n" + pin_links.pin_it_url(
-                link=tracked_url,
+                link=link.short_url,
                 image=pin_links.image_url(public_base, creative.id, price=price_banner),
                 description=description,
             )
@@ -700,7 +700,8 @@ def generate_daily_package(
                 "theme": choice.theme,
                 "title_before": _short_title(facts["produto"], MAX_PIN_TITLE),
                 "generated_by": generated_by,
-                "tracked_url": tracked_url, "ads_url": ads_url, "title": title,
+                "tracked_url": tracked_url, "affiliate_url": link.short_url,
+                "ads_url": ads_url, "title": title,
                 "description": description,
                 "board": board, "video_script": _video_script(facts),
                 "price": float(snapshot.price),

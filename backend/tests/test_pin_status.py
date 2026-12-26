@@ -45,6 +45,15 @@ def test_resolve_priority():
     assert pin_status.sheet_note(pin_status.PUBLICADO, pin_status.PENDENTE)
 
 
+def test_sheet_row_with_the_final_affiliate_link_matches_the_same_creative(db, ready):
+    cs, links = _creatives(db)
+    a = cs[0]
+    res = pin_status_service.sync_from_sheet(
+        db, FakeSheet([_row(links[a.id].short_url, "Publicado", "https://pin.it/x")]),
+        now=datetime.now(UTC))
+    assert (res.matched, res.published, res.unmatched) == (1, 1, 0)
+
+
 def test_sheet_publicado_updates_same_record_and_leaves_waiting(db, ready):
     cs, links = _creatives(db)
     a, b, c = cs[:3]

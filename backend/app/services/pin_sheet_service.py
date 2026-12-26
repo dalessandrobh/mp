@@ -8,8 +8,11 @@ Regras que não se negociam aqui:
 * **Só anexa.** Nunca edita nem apaga linha existente, e o cabeçalho não é tocado. Se o
   cabeçalho da planilha não for o esperado, nada é escrito (escrever na aba errada seria
   pior do que não escrever).
-* **Link orgânico, nunca o de anúncio.** A coluna E leva o link do canal `pin`; um link
-  `pinads` é recusado.
+* **Link orgânico = link de afiliado final.** A coluna E leva o link do canal `pin` já
+  encurtado pelo marketplace (s.shopee.com.br / meli.la / link.amazon), com o código MP como
+  sub_id. Nunca o domínio do MP (o Pinterest o bloqueou como destino), nunca o link limpo do
+  produto, nunca o de anúncio (`pinads`). Linha que não passa nisso NÃO é gravada como
+  Pendente: vira erro no log e no resumo.
 * **Sem duplicar.** Já existe linha com a mesma Data e o mesmo Link orgânico? O pin é
   pulado e o motivo vai para o log.
 * **Falha não derruba o pacote.** Os pins já estão no banco e aparecem em "Pins do dia" no
@@ -19,6 +22,7 @@ Regras que não se negociam aqui:
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
+from urllib.parse import urlparse
 
 from app.adapters.sheets.google_sheets import GoogleSheets, SheetsError
 from app.services.content_service import TZ
@@ -31,12 +35,15 @@ HEADER = [
 ]
 STATUS_PENDING = "Pendente"
 ADS_MARK = "pinads"
+# Únicos destinos aceitos na coluna E.
+ALLOWED_HOSTS = ("s.shopee.com.br", "meli.la", "link.amazon")
 
 
 @dataclass
 class SheetResult:
     written: int = 0
     duplicates: int = 0
+    rejected: list[str] = field(default_factory=list)
     error: str | None = None
     warnings: list[str] = field(default_factory=list)
 
@@ -47,15 +54,30 @@ def _number(value, kind):
     return kind(value)
 
 
+def affiliate_link_error(link: str | None) -> str | None:
+    """Motivo de o link não servir como destino do pin, ou None se está certo."""
+    link = (link or "").strip()
+    if not link:
+        return "sem link de afiliado"
+    if ADS_MARK in link:
+        return "o link orgânico não pode ser o de anúncio (pinads)"
+    parsed = urlparse(link)
+    if parsed.scheme != "https" or (parsed.hostname or "").lower() not in ALLOWED_HOSTS:
+        return (
+            "o link orgânico tem de ser o de afiliado final (s.shopee.com.br, meli.la ou "
+            f"link.amazon), não {parsed.hostname or link!r}"
+        )
+    if not parsed.path.strip("/"):
+        return "o link de afiliado está sem código"
+    return None
+
+
 def row_for(package: dict, day: str) -> list:
     """Uma linha da planilha, nas colunas A..K, a partir de um pin do pacote."""
-    link = package["tracked_url"]
-    if ADS_MARK in link:
-        raise ValueError("o link orgânico não pode ser o de anúncio (pinads)")
-    if "/go/" not in link:
-        raise ValueError(
-            "o link orgânico tem de ser o /go/ do MP (confira PUBLIC_BASE_URL), não o link cru"
-        )
+    link = (package.get("affiliate_url") or "").strip()
+    error = affiliate_link_error(link)
+    if error:
+        raise ValueError(error)
     return [
         day,
         package["title"],
@@ -98,7 +120,14 @@ def deliver(sheets: GoogleSheets, packages: list[dict], *, now: datetime) -> She
         rows: list[list] = []
         titles: list[tuple[str, str]] = []
         for package in packages:
-            row = row_for(package, day)
+            try:
+                row = row_for(package, day)
+            except ValueError as exc:
+                # Não grava como Pendente: erro no log e no resumo; os demais seguem.
+                msg = f"pin {package.get('creative_id')}: {exc}"
+                result.rejected.append(msg)
+                logger.error("pins_sheet_row_rejected %s", msg)
+                continue
             if (day, row[4]) in existing:
                 result.duplicates += 1
                 logger.info("pins_sheet_skip_duplicate date=%s link=%s", day, row[4])

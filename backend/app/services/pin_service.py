@@ -76,7 +76,9 @@ def _card(db: Session, creative: Creative, *, public_base: str, posted: bool,
         creative.primary_text or "",
         " ".join(content_service._hashtags(product, [], category)),
     )
-    tracked = f"{public_base}/go/{link.sub_id}"
+    # O destino do pin é o link de afiliado final (o Pinterest bloqueou o domínio do MP);
+    # o /go/ segue existindo só por dentro, para o redirect e a atribuição.
+    tracked = link.short_url
     snap = latest_snapshot(db, product.id)
     commission = (
         pin_score.commission_estimate(snap.price, snap.commission_rate, factor, cap)
