@@ -12,6 +12,7 @@
 #   https://mp.dsearch.com.br/api/v1/*  -> backend (API autenticada)
 #   https://mp.dsearch.com.br/go/*      -> backend (redirect público que conta o clique)
 #   https://mp.dsearch.com.br/l         -> backend (página pública "link na bio")
+#   https://mp.dsearch.com.br/achadinhos -> backend (hub de achadinhos e /achadinhos/go/<id>)
 #   https://mp.dsearch.com.br/robots.txt-> backend (nega indexação de /go e /l)
 # Mesma origem significa nenhum CORS para manter e um só certificado.
 #
@@ -56,13 +57,13 @@ services:
       # para o HTTPS. Nada de aplicação trafega em claro.
       # Path exato em /l e /robots.txt (e /l/ para listas temáticas futuras): PathPrefix(`/l`)
       # cru casaria /login e qualquer rota do dashboard que comece com "l".
-      traefik.http.routers.mp-api-http.rule: Host(`${MP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/go/`) || PathPrefix(`/img/`) || Path(`/l`) || PathPrefix(`/l/`) || Path(`/robots.txt`) || Path(`/privacidade`) || Path(`/biopinterest`) || Path(`/biopinterest/`))
+      traefik.http.routers.mp-api-http.rule: Host(`${MP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/go/`) || PathPrefix(`/img/`) || Path(`/l`) || PathPrefix(`/l/`) || PathPrefix(`/achadinhos`) || Path(`/robots.txt`) || Path(`/privacidade`) || Path(`/biopinterest`) || Path(`/biopinterest/`))
       traefik.http.routers.mp-api-http.entrypoints: http
       traefik.http.routers.mp-api-http.middlewares: redirect-to-https
       traefik.http.routers.mp-api-http.priority: "100"
 
       # Prioridade maior que a do frontend: /api precisa ganhar de /.
-      traefik.http.routers.mp-api.rule: Host(`${MP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/go/`) || PathPrefix(`/img/`) || Path(`/l`) || PathPrefix(`/l/`) || Path(`/robots.txt`) || Path(`/privacidade`) || Path(`/biopinterest`) || Path(`/biopinterest/`))
+      traefik.http.routers.mp-api.rule: Host(`${MP_DOMAIN}`) && (PathPrefix(`/api`) || PathPrefix(`/go/`) || PathPrefix(`/img/`) || Path(`/l`) || PathPrefix(`/l/`) || PathPrefix(`/achadinhos`) || Path(`/robots.txt`) || Path(`/privacidade`) || Path(`/biopinterest`) || Path(`/biopinterest/`))
       traefik.http.routers.mp-api.entrypoints: https
       traefik.http.routers.mp-api.priority: "100"
       traefik.http.routers.mp-api.tls: "true"
