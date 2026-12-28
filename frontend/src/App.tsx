@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from "react-router-dom";
 
 import LinksPage from "./features/links/LinksPage";
 import AmazonPage from "./features/amazon/AmazonPage";
+import HubPage from "./features/hub/HubPage";
 import KpiPage from "./features/kpi/KpiPage";
 import PaidTestsPage from "./features/paidtests/PaidTestsPage";
 import PinsPage from "./features/pins/PinsPage";
@@ -27,6 +28,7 @@ const NAV = [
   { to: "/publicacao", label: "Publicação" },
   { to: "/pins", label: "Pins do dia" },
   { to: "/kpi", label: "KPI semanal" },
+  { to: "/hub", label: "Hub" },
   { to: "/amazon", label: "Amazon" },
   { to: "/testes-pagos", label: "Testes pagos" },
   { to: "/links", label: "Links" },
@@ -93,6 +95,7 @@ export default function App() {
           <Route path="/intelligence" element={<IntelligencePage />} />
           <Route path="/publicacao" element={<PublishingPage />} />
           <Route path="/pins" element={<PinsPage />} />
+          <Route path="/hub" element={<HubPage />} />
           <Route path="/kpi" element={<KpiPage />} />
           <Route path="/amazon" element={<AmazonPage />} />
           <Route path="/testes-pagos" element={<PaidTestsPage />} />

@@ -4,6 +4,7 @@ from app.api.v1.routes import (
     amazon,
     auth,
     health,
+    hub,
     kpi,
     links,
     paid_tests,
@@ -28,3 +29,4 @@ api_router.include_router(pins.router)
 api_router.include_router(amazon.router)
 api_router.include_router(paid_tests.router)
 api_router.include_router(kpi.router)
+api_router.include_router(hub.router)

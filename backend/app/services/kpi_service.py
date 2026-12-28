@@ -3,7 +3,7 @@
 De onde vem cada número (e por quê):
 
 * **Hub e variantes `...hub`:** o clique de saída passa pelo nosso redirect, então o MP mede
-  sozinho (`link_clicks`, só humano e único por visitante e dia).
+  sozinho (`hub_clicks`, só humano e único por visitante e dia).
 * **Pinterest, Facebook, Instagram e demais:** o pin vai direto para o link da Shopee, então o
   clique de saída vem do relatório da Shopee importado a cada 3 dias. Sem relatório, cai nos
   cliques que o MP mediu (pins antigos, que ainda passavam pelo /go/).
@@ -21,6 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domain import channels
+from app.models.hub import HubClick
 from app.models.tracking import LinkClick, ShopeeReportRow
 from app.services.click_service import TZ
 
@@ -50,6 +51,15 @@ def weekly(db: Session, *, weeks: int = 8, today: date | None = None) -> dict:
     ).all()
     for day, channel, n in clicks:
         mp[(week_start(day), channel)] += n
+
+    # Clique de saída do hub: cada oferta (inclusive ML e Amazon, que não têm link nosso).
+    for day, n in db.execute(
+        select(HubClick.click_date, func.count())
+        .where(HubClick.click_date >= first, HubClick.is_bot.is_(False),
+               HubClick.is_unique.is_(True))
+        .group_by(HubClick.click_date)
+    ).all():
+        mp[(week_start(day), channels.HUB)] += n
 
     rep: dict[tuple[date, str], dict] = defaultdict(
         lambda: {"clicks": 0, "orders": 0, "commission": Decimal(0)})

@@ -17,6 +17,7 @@ from app.models.control import (
     WorkflowRun,
 )
 from app.models.funnel import ProductCurrentState, ProductStateTransition
+from app.models.hub import HubClick, HubOffer, HubPageView
 from app.models.metrics import (
     AdMetricsRaw,
     ConversionRaw,
@@ -30,6 +31,9 @@ from app.models.social import OauthToken, PinMeasurement, PinSheetState, Publish
 from app.models.tracking import AffiliateLink, LinkClick, ShopeeReportRow
 
 __all__ = [
+    "HubClick",
+    "HubOffer",
+    "HubPageView",
     "ShopeeReportRow",
     "PinMeasurement",
     "PinSheetState",

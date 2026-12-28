@@ -7,10 +7,11 @@ clique, e a página só lê produto que já está publicado.
 
 from fastapi import APIRouter
 
-from app.api.public.routes import catalog, images, privacy, redirect
+from app.api.public.routes import catalog, hub, images, privacy, redirect
 
 public_router = APIRouter()
 public_router.include_router(redirect.router)
 public_router.include_router(catalog.router)
+public_router.include_router(hub.router)
 public_router.include_router(privacy.router)
 public_router.include_router(images.router)

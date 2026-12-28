@@ -95,6 +95,9 @@ class Settings(BaseSettings):
     # Não afirmar "testei": são produtos selecionados por dados (preço, vendas, nota), não
     # testados. Afirmação não verificável é conteúdo enganoso (Termos da Shopee 4.3(j)).
     bio_page_subtitle: str = "Seleção diária de achadinhos, com preço e nota à vista."
+    # Hub /achadinhos: título e frase sob ele. Sem nome de marketplace (Termos Shopee 2.3(a)).
+    hub_page_title: str = "Achadinhos Úteis"
+    hub_page_subtitle: str = "Ofertas selecionadas todo dia, de várias lojas."
     # E-mail público de contato na política de privacidade (/privacidade). Vazio => a página
     # manda o visitante falar pelo perfil do Pinterest. É publicado: não use um e-mail que
     # não deva ser público.

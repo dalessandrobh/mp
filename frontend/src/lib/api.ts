@@ -695,3 +695,63 @@ export interface ShopeeReportResult {
 export const getKpiWeekly = (weeks = 8) => apiGet<KpiWeekly>(`/kpi/weekly?weeks=${weeks}`);
 export const importShopeeReport = (csv: string, dry_run: boolean) =>
   apiPost<ShopeeReportResult>("/kpi/shopee-report", { csv, dry_run });
+
+// Hub de achadinhos (fase B).
+export interface HubOffer {
+  id: number;
+  marketplace: string;
+  source: string;
+  title: string;
+  category: string | null;
+  price: string | null;
+  rating: string | null;
+  image_url: string | null;
+  affiliate_url: string;
+  est_commission: string | null;
+  status: string;
+  hold_reason: string | null;
+  checked_at: string | null;
+  expires_on: string | null;
+}
+export interface HubStatsDay {
+  day: string;
+  views: number;
+  visitors: number;
+  exit_clicks: number;
+  exit_rate: number | null;
+}
+export interface HubStats {
+  days: HubStatsDay[];
+  top_offers: { offer_id: number; title: string; marketplace: string; exit_clicks: number }[];
+}
+export interface HubOfferInput {
+  marketplace: string;
+  title: string;
+  category: string | null;
+  price: number;
+  affiliate_url: string;
+  rating: number | null;
+  image_url: string | null;
+  expires_on: string | null;
+}
+export interface HubRefreshResult {
+  selected: number;
+  created: number;
+  updated: number;
+  expired: number;
+  held: number;
+  out_of_stock: number;
+  manual_expired: number;
+  warnings: string[];
+}
+export const getHubOffers = () => apiGet<{ items: HubOffer[] }>("/hub/offers");
+export const getHubStats = () => apiGet<HubStats>("/hub/stats?days=14");
+export const registerHubOffer = (body: HubOfferInput) => apiPost<HubOffer>("/hub/offers", body);
+export const checkHubOffer = (
+  id: number,
+  body: { price: number | null; rating: number | null; in_stock: boolean },
+) => apiPost<HubOffer>(`/hub/offers/${id}/check`, body);
+export const releaseHubOffer = (id: number, price: number | null) =>
+  apiPost<HubOffer>(`/hub/offers/${id}/release`, { price, rating: null });
+export const removeHubOffer = (id: number) => apiPost<HubOffer>(`/hub/offers/${id}/remove`);
+export const refreshHub = () => apiPost<HubRefreshResult>("/hub/refresh");

@@ -3,6 +3,7 @@
 Sem regra de negócio aqui: autentica, resolve o modo e delega ao serviço.
 """
 
+import logging
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 
@@ -38,6 +39,7 @@ from app.services import (
     daily_report,
     discovery_service,
     ev_scoring,
+    hub_service,
     ingestion_service,
     oauth_store,
     opportunity_scoring,
@@ -52,6 +54,8 @@ from app.services.ads_creation_service import create_campaigns
 from app.services.ads_gateway import AdsGateway, ExecutionContext, GatewayLimits
 from app.services.budget_guard import BudgetGuard
 from app.services.pinterest_ads_targets import PinterestAdTargets
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/trigger", tags=["triggers"], dependencies=[Depends(require_api_key)])
 
@@ -551,12 +555,28 @@ def trigger_content_generation(
         result.packages, revalidated = content_service.revalidate_packages(
             db, result.packages)
         result.warnings.extend(revalidated)
+        hub_summary = None
+        if not effective_dry_run:
+            # A vitrine do hub (Shopee) e a conferência diária de preço/estoque andam junto
+            # com o pacote das 06:00. Falha aqui não derruba o pacote de pins.
+            try:
+                with db.begin_nested():
+                    hub = hub_service.refresh(
+                        db, adapter, max_sub_id_length=settings.subid_max_length,
+                        max_price=settings.content_max_price)
+                hub_summary = {k: v for k, v in hub.__dict__.items() if k != "warnings"}
+                result.warnings.extend(f"hub: {w}" for w in hub.warnings)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("hub_refresh_failed")
+                result.warnings.append(f"hub: não atualizei a vitrine ({exc})")
         summary = {
             "excluded_brand": result.excluded_brand, "excluded_price": result.excluded_price,
             "created": result.created, "llm_used": result.llm_used,
             "template_used": result.template_used, "skipped": result.skipped,
             "llm_configured": llm is not None,
         }
+        if hub_summary is not None:
+            summary["hub"] = hub_summary
         warnings = list(result.warnings)
         items = result.packages
         if not effective_dry_run:
