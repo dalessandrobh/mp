@@ -35,3 +35,8 @@ def get_pin_sheet(settings: Settings, *, tab: str | None = None) -> GoogleSheets
 def get_amazon_sheet(settings: Settings) -> GoogleSheets | None:
     """A aba da Amazon da mesma planilha (mesma credencial)."""
     return get_pin_sheet(settings, tab=settings.google_sheets_amazon_tab)
+
+
+def get_test_sheet(settings: Settings) -> GoogleSheets | None:
+    """A aba "Teste IG" da mesma planilha (mesma credencial)."""
+    return get_pin_sheet(settings, tab=settings.google_sheets_test_tab)

@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.routes import (
+    ab_tests,
     amazon,
     auth,
     health,
@@ -30,3 +31,4 @@ api_router.include_router(amazon.router)
 api_router.include_router(paid_tests.router)
 api_router.include_router(kpi.router)
 api_router.include_router(hub.router)
+api_router.include_router(ab_tests.router)

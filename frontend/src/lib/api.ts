@@ -755,3 +755,46 @@ export const releaseHubOffer = (id: number, price: number | null) =>
   apiPost<HubOffer>(`/hub/offers/${id}/release`, { price, rating: null });
 export const removeHubOffer = (id: number) => apiPost<HubOffer>(`/hub/offers/${id}/remove`);
 export const refreshHub = () => apiPost<HubRefreshResult>("/hub/refresh");
+
+// Teste direto × hub (fase C).
+export interface AbGroup {
+  posts: number;
+  exit_clicks: number | null;
+  clicks_per_post: number | null;
+  orders: number | null;
+  commission: string | null;
+}
+export interface AbReport {
+  test: {
+    id: number;
+    name: string;
+    family: string;
+    status: string;
+    started_on: string;
+    min_days: number;
+    days_with_pair: number;
+  };
+  groups: { direto: AbGroup; hub: AbGroup };
+  verdict: string;
+  pairs: {
+    day: string;
+    group: string;
+    title: string;
+    theme: string;
+    price: string | null;
+    quality: string;
+    link: string | null;
+    on_sheet: boolean;
+  }[];
+}
+export interface AbRunResult {
+  notes: string[];
+  sheet: { written?: number; duplicates?: number; error?: string };
+  hub_selected: number;
+  report: AbReport;
+}
+export const getAbTests = () => apiGet<{ items: AbReport[] }>("/ab-tests");
+export const startAbTest = (min_days: number) =>
+  apiPost<AbReport>("/ab-tests", { name: "Direto × hub no Instagram", family: "ig", min_days });
+export const closeAbTest = (id: number) => apiPost<AbReport>(`/ab-tests/${id}/close`);
+export const runAbToday = (id: number) => apiPost<AbRunResult>(`/ab-tests/${id}/run-today`);

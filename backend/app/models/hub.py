@@ -17,6 +17,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     Text,
     UniqueConstraint,
@@ -76,6 +77,9 @@ class HubClick(Base):
     visitor_hash: Mapped[str | None] = mapped_column(Text)
     is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_unique: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    # De onde veio a visita (`?src=ig` no link da bio): é o que separa o clique que veio do
+    # Instagram no teste direto × hub. Só valores conhecidos; nulo = sem origem.
+    source: Mapped[str | None] = mapped_column(Text)
 
 
 class HubPageView(Base):
@@ -91,3 +95,46 @@ class HubPageView(Base):
     visitor_hash: Mapped[str | None] = mapped_column(Text)
     is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     is_unique: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    source: Mapped[str | None] = mapped_column(Text)
+
+
+class AbTest(Base):
+    """Teste "produto direto × hub" (UC7) numa rede: dois grupos, um par de produtos por dia."""
+
+    __tablename__ = "ab_tests"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    family: Mapped[str] = mapped_column(Text, nullable=False)       # ig (por ora)
+    started_on: Mapped[date] = mapped_column(Date, nullable=False)
+    min_days: Mapped[int] = mapped_column(Integer, nullable=False, server_default="7")
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="OPEN", index=True)
+    closed_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class AbAssignment(Base):
+    """Um produto do teste: em que dia, em que grupo (direto|hub) e com que par."""
+
+    __tablename__ = "ab_assignments"
+    __table_args__ = (
+        UniqueConstraint("test_id", "product_id"),
+        UniqueConstraint("test_id", "day", "pair_no", "grp"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    test_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("ab_tests.id"), nullable=False)
+    day: Mapped[date] = mapped_column(Date, nullable=False)
+    pair_no: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
+    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"), nullable=False)
+    grp: Mapped[str] = mapped_column(Text, nullable=False)          # direto | hub
+    theme: Mapped[str] = mapped_column(Text, nullable=False)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    est_commission: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    pair_quality: Mapped[str] = mapped_column(Text, nullable=False)
+    link: Mapped[str | None] = mapped_column(Text)                  # só no grupo direto
+    sheet_written_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now())

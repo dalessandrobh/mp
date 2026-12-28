@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     google_sheets_tab: str = "Página1"
     # Aba da Amazon (Fase 1, sem API): mesmo cabeçalho de A a K da aba da Shopee.
     google_sheets_amazon_tab: str = "Amazon"
+    # Aba do teste direto × hub (a Muse lê dali; o cabeçalho é criado pelo dono, o MP só anexa).
+    google_sheets_test_tab: str = "Teste IG"
     # ID de associado (tag) usado nos links da Amazon, ex.: nome-20.
     amazon_partner_tag: str = ""
     google_service_account_json: SecretStr = SecretStr("")

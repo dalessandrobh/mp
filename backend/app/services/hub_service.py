@@ -30,6 +30,8 @@ from app.models.hub import (
     HELD,
     OUT_OF_STOCK,
     REMOVED,
+    AbAssignment,
+    AbTest,
     HubClick,
     HubOffer,
     HubPageView,
@@ -45,6 +47,7 @@ SHOPEE = "shopee"
 MANUAL_HOSTS = {"mercadolivre": "meli.la", "amazon": "link.amazon"}
 OTHER_STORES = "outras"       # filtro "outras lojas": não nomeia a Shopee (Termos 2.3(a))
 HUB_CHANNEL = "hub"
+SOURCES = frozenset({"ig", "fb", "pin", "whatsapp"})
 DEFAULT_LIMIT = 24
 PAGE_LIMIT = 120
 
@@ -211,6 +214,13 @@ def _hub_link(db: Session, product_id: int) -> AffiliateLink | None:
     ).scalar_one_or_none()
 
 
+def _test_products(db: Session, group: str) -> set[int]:
+    """Produtos de teste ABERTO num grupo (direto|hub)."""
+    return set(db.execute(
+        select(AbAssignment.product_id).join(AbTest, AbTest.id == AbAssignment.test_id)
+        .where(AbTest.status == "OPEN", AbAssignment.grp == group)).scalars())
+
+
 def refresh(db: Session, adapter, *, max_sub_id_length: int, max_price: Decimal | None = None,
             limit: int = DEFAULT_LIMIT, now: datetime | None = None) -> RefreshResult:
     """Conferência diária (UC8): a seleção do dia vira a vitrine Shopee; o resto é conferido."""
@@ -218,7 +228,9 @@ def refresh(db: Session, adapter, *, max_sub_id_length: int, max_price: Decimal 
     result = RefreshResult()
     choices, _dropped = content_service.choose_for_pin(
         db, adapter, now, min_days_between=0, max_price=max_price)
-    chosen = choices[:limit]
+    # Teste direto × hub: o produto do grupo "hub" tem de estar na vitrine mesmo fora do corte.
+    forced = _test_products(db, "hub")
+    chosen = choices[:limit] + [c for c in choices[limit:] if c.product.id in forced]
     result.selected = len(chosen)
     if not chosen:
         result.warnings.append("nenhum produto Shopee passou nos critérios do hub")
@@ -300,6 +312,11 @@ def public_offers(db: Session, *, category: str | None = None, group: str | None
         (HubOffer.expires_on.is_(None)) | (HubOffer.expires_on >= today))
     if category:
         query = query.where(HubOffer.category == category)
+    # Teste direto × hub: o produto do grupo "direto" some do hub enquanto o teste está aberto,
+    # senão o visitante o acharia pelos dois caminhos e o teste não mediria nada.
+    hidden = _test_products(db, "direto")
+    if hidden:
+        query = query.where(HubOffer.product_id.is_(None) | HubOffer.product_id.notin_(hidden))
     offers = list(db.execute(
         query.order_by(HubOffer.est_commission.desc().nulls_last(), HubOffer.id.desc())
         .limit(PAGE_LIMIT * 2)).scalars())
@@ -323,8 +340,14 @@ def facets(db: Session, *, now: datetime | None = None) -> dict:
 
 # ---------- medição ----------
 
+def clean_source(value: str | None) -> str | None:
+    """`?src=` só vale se for um canal-base conhecido (ig, fb, pin, whatsapp); o resto é ruído."""
+    value = (value or "").strip().lower()
+    return value if value in SOURCES else None
+
+
 def record_view(db: Session, *, ip: str | None, user_agent: str | None, salt: str,
-                now: datetime | None = None) -> None:
+                source: str | None = None, now: datetime | None = None) -> None:
     day = (now or datetime.now(TZ)).astimezone(TZ).date()
     fingerprint = click_service.visitor_hash(ip, user_agent, salt=salt, day=day)
     unique = True
@@ -332,13 +355,13 @@ def record_view(db: Session, *, ip: str | None, user_agent: str | None, salt: st
         unique = db.execute(select(HubPageView.id).where(
             HubPageView.view_date == day, HubPageView.visitor_hash == fingerprint).limit(1)
         ).first() is None
-    db.add(HubPageView(view_date=day, visitor_hash=fingerprint,
+    db.add(HubPageView(view_date=day, visitor_hash=fingerprint, source=clean_source(source),
                        is_bot=click_service.is_bot(user_agent), is_unique=unique))
     db.flush()
 
 
 def record_click(db: Session, offer: HubOffer, *, ip: str | None, user_agent: str | None,
-                 salt: str, now: datetime | None = None) -> None:
+                 salt: str, source: str | None = None, now: datetime | None = None) -> None:
     day = (now or datetime.now(TZ)).astimezone(TZ).date()
     fingerprint = click_service.visitor_hash(ip, user_agent, salt=salt, day=day)
     unique = True
@@ -347,6 +370,7 @@ def record_click(db: Session, offer: HubOffer, *, ip: str | None, user_agent: st
             HubClick.offer_id == offer.id, HubClick.click_date == day,
             HubClick.visitor_hash == fingerprint).limit(1)).first() is None
     db.add(HubClick(offer_id=offer.id, click_date=day, visitor_hash=fingerprint,
+                    source=clean_source(source),
                     is_bot=click_service.is_bot(user_agent), is_unique=unique))
     db.flush()
 

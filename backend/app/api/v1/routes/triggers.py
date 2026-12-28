@@ -14,7 +14,7 @@ from app.adapters.ads.registry import get_ads_adapter
 from app.adapters.llm.registry import get_llm_adapter
 from app.adapters.marketplace.registry import get_marketplace_adapter
 from app.adapters.sheets.google_sheets import SheetsError
-from app.adapters.sheets.registry import get_pin_sheet
+from app.adapters.sheets.registry import get_pin_sheet, get_test_sheet
 from app.adapters.social.registry import get_social_adapter
 from app.api.v1.routes._runner import WorkOutcome, run_workflow
 from app.core import idempotency
@@ -32,6 +32,7 @@ from app.schemas.runs import (
     RunResponse,
 )
 from app.services import (
+    ab_service,
     alert_rules,
     config_params,
     consolidation_service,
@@ -516,6 +517,32 @@ def trigger_daily_report(
     )
 
 
+def _run_ab_day(db, adapter, settings, warnings: list[str]) -> dict | None:
+    """O par do dia do teste aberto e a entrega na aba da planilha. None se não há teste."""
+    test = ab_service.active_test(db)
+    if test is None:
+        return None
+    rows, notes = ab_service.assign_day(
+        db, adapter, test, max_sub_id_length=settings.subid_max_length,
+        max_price=settings.content_max_price)
+    warnings.extend(f"teste direto × hub: {n}" for n in notes)
+    sheet_info: dict = {}
+    try:
+        sheet = get_test_sheet(settings)
+    except SheetsError as exc:
+        sheet, sheet_info["error"] = None, str(exc)
+    if sheet is not None and rows:
+        outcome = ab_service.deliver(db, sheet, rows)
+        sheet_info = {"written": outcome.written, "duplicates": outcome.duplicates}
+        if outcome.error:
+            sheet_info["error"] = outcome.error
+    if sheet_info.get("error"):
+        warnings.append(f"aba do teste: {sheet_info['error']}")
+    return {"test_id": test.id, "pair": [
+        {"product_id": r.product_id, "group": r.grp, "title": r.title} for r in rows],
+        "sheet": sheet_info}
+
+
 @router.post("/content/generate", response_model=RunResponse)
 def trigger_content_generation(
     dry_run: bool | None = None,
@@ -555,6 +582,16 @@ def trigger_content_generation(
         result.packages, revalidated = content_service.revalidate_packages(
             db, result.packages)
         result.warnings.extend(revalidated)
+        ab_summary = None
+        if not effective_dry_run:
+            # Teste direto × hub (se houver teste aberto): o par do dia e a aba "Teste IG".
+            # Vem ANTES da vitrine do hub, que precisa saber quem é do grupo hub e do direto.
+            try:
+                with db.begin_nested():
+                    ab_summary = _run_ab_day(db, adapter, settings, result.warnings)
+            except Exception as exc:  # noqa: BLE001
+                logger.exception("ab_day_failed")
+                result.warnings.append(f"teste direto × hub: não gerei o par ({exc})")
         hub_summary = None
         if not effective_dry_run:
             # A vitrine do hub (Shopee) e a conferência diária de preço/estoque andam junto
@@ -577,6 +614,8 @@ def trigger_content_generation(
         }
         if hub_summary is not None:
             summary["hub"] = hub_summary
+        if ab_summary is not None:
+            summary["ab_test"] = ab_summary
         warnings = list(result.warnings)
         items = result.packages
         if not effective_dry_run:
