@@ -651,3 +651,47 @@ export const putPaidFlags = (
 export const decidePaidItem = (itemId: number, decision: string, reason: string) =>
   apiPost<PaidItem>(`/paid-tests/items/${itemId}/decision`, { decision, reason });
 export const getPaidLearning = () => apiGet<{ categories: PaidLearning[] }>("/paid-tests/learning");
+
+// KPI semanal (fase A): cliques de saída por canal e importação do relatório da Shopee.
+export interface KpiChannelRow {
+  channel: string;
+  label: string;
+  exit_clicks: number | null;
+  mp_clicks: number | null;
+  report_clicks: number | null;
+  orders: number | null;
+  commission: string | null;
+}
+export interface KpiWeek {
+  week_start: string;
+  exit_clicks: number | null;
+  orders: number | null;
+  commission: string | null;
+  conversion: number | null;
+  avg_commission: string | null;
+  channels: KpiChannelRow[];
+}
+export interface KpiWeekly {
+  weeks: KpiWeek[];
+  ladder: number[];
+  latest_exit_clicks: number | null;
+  next_step: number;
+  pct_of_next_step: number | null;
+  last_report_day: string | null;
+}
+export interface ShopeeReportResult {
+  dry_run: boolean;
+  rows: number;
+  inserted: number;
+  updated: number;
+  errors: string[];
+  clicks: number;
+  orders: number;
+  commission: string;
+  unattributed_rows: number;
+  first_day: string | null;
+  last_day: string | null;
+}
+export const getKpiWeekly = (weeks = 8) => apiGet<KpiWeekly>(`/kpi/weekly?weeks=${weeks}`);
+export const importShopeeReport = (csv: string, dry_run: boolean) =>
+  apiPost<ShopeeReportResult>("/kpi/shopee-report", { csv, dry_run });

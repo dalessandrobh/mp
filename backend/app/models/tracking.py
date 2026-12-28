@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -7,7 +8,10 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
+    Numeric,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
@@ -88,3 +92,29 @@ class LinkClick(Base):
     is_bot: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="false")
     # Primeiro clique deste visitante neste link neste dia. O CVR usa só estes.
     is_unique: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+
+
+class ShopeeReportRow(Base):
+    """Uma linha do relatório de cliques/pedidos/comissão da Shopee, importada a cada 3 dias.
+
+    Clique de saída do pin NÃO passa pelo nosso redirect (o destino do pin é o link final da
+    Shopee), então esta é a única fonte desse número. `sub_id` vazio = linha agregada do dia.
+    Reimportar o mesmo dia e o mesmo sub_id substitui a linha: entregar o relatório de novo
+    nunca soma em dobro.
+    """
+
+    __tablename__ = "shopee_report_rows"
+    __table_args__ = (UniqueConstraint("day", "sub_id"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    day: Mapped[date] = mapped_column(Date, nullable=False, index=True)
+    sub_id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # Derivados do sub_id quando ele é nosso; nulos quando a linha é agregada ou estranha.
+    channel: Mapped[str | None] = mapped_column(Text)
+    product_id: Mapped[int | None] = mapped_column(BigInteger)
+    clicks: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    orders: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    commission: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False, server_default="0")
+    imported_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

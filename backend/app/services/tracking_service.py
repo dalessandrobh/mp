@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.adapters.marketplace.base import MarketplaceAdapter, MarketplaceError
 from app.core.exceptions import DomainError
+from app.domain import channels
 from app.domain import sub_id as sub_id_format
 from app.domain.enums import ProductState
 from app.domain.sub_id import creative_marker, to_base36
@@ -28,7 +29,7 @@ MARKETPLACE_PREFIX = {"shopee": "shp", "mock": "mck"}
 # Canais de tráfego orgânico. Qualquer outro (ex.: `pinads`) é pago: o `utm_medium` é como o
 # restante do sistema distingue um do outro, então um canal orgânico fora desta lista seria
 # etiquetado como anúncio.
-ORGANIC_CHANNELS = frozenset({"ig", "pin", "wa"})
+ORGANIC_CHANNELS = channels.ORGANIC_CHANNELS
 
 
 @dataclass

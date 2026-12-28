@@ -27,9 +27,10 @@ from app.models.paid_test import PaidTestDaily, PaidTestItem, PaidTestRound
 from app.models.portfolio import PortfolioProduct, PortfolioSnapshot
 from app.models.scoring import ExpectedValue, OpportunityScore, PerformanceScore
 from app.models.social import OauthToken, PinMeasurement, PinSheetState, PublishApproval, SocialPost
-from app.models.tracking import AffiliateLink, LinkClick
+from app.models.tracking import AffiliateLink, LinkClick, ShopeeReportRow
 
 __all__ = [
+    "ShopeeReportRow",
     "PinMeasurement",
     "PinSheetState",
     "PaidTestDaily",
