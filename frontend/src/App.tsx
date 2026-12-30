@@ -20,21 +20,20 @@ import ProductsPage from "./features/products/ProductsPage";
 import { signOut } from "./lib/auth";
 import { useSession } from "./lib/useSession";
 
+// Arquivados do menu (rotas e dados continuam existindo, é só reativar a linha):
+//   /portfolio Portfólio · /intelligence Inteligência · /publicacao Publicação (fila paralela;
+//   a fila única é a planilha) · /testes-pagos Testes pagos · /campaigns Campanhas.
+// Shopee é orgânica por decisão do dono e o pago do Pinterest está parado.
 const NAV = [
   { to: "/", label: "Visão geral" },
   { to: "/financial", label: "Financeiro" },
   { to: "/products", label: "Produtos" },
-  { to: "/portfolio", label: "Portfólio" },
-  { to: "/intelligence", label: "Inteligência" },
-  { to: "/publicacao", label: "Publicação" },
   { to: "/pins", label: "Pins do dia" },
   { to: "/kpi", label: "KPI semanal" },
   { to: "/hub", label: "Hub" },
   { to: "/teste-ig", label: "Teste IG" },
   { to: "/amazon", label: "Amazon" },
-  { to: "/testes-pagos", label: "Testes pagos" },
   { to: "/links", label: "Links" },
-  { to: "/campaigns", label: "Campanhas" },
   { to: "/config", label: "Parâmetros" },
 ];
 

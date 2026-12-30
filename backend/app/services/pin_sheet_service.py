@@ -13,8 +13,9 @@ Regras que não se negociam aqui:
   sub_id. Nunca o domínio do MP (o Pinterest o bloqueou como destino), nunca o link limpo do
   produto, nunca o de anúncio (`pinads`). Linha que não passa nisso NÃO é gravada como
   Pendente: vira erro no log e no resumo.
-* **Sem duplicar.** Já existe linha com a mesma Data e o mesmo Link orgânico? O pin é
-  pulado e o motivo vai para o log.
+* **Sem duplicar.** Já existe linha com a mesma Data e o mesmo Link orgânico, ou com o mesmo
+  Título e a mesma Imagem em qualquer data (exceto a que deu Erro)? O pin é pulado e o motivo
+  vai para o log. O mesmo produto não entra duas vezes na fila.
 * **Falha não derruba o pacote.** Os pins já estão no banco e aparecem em "Pins do dia" no
   painel; se a planilha falhar, o erro é registrado e devolvido, e nada na planilha muda.
 """
@@ -117,6 +118,13 @@ def deliver(sheets: GoogleSheets, packages: list[dict], *, now: datetime) -> She
             for r in sheets.read("A2:E")
             if len(r) >= 5
         }
+        # Mesmo produto = mesmo título + mesma imagem, em qualquer data. Linha que deu Erro
+        # não conta: o pin pode ser refeito.
+        seen_products = {
+            (_normal(r[1]), str(r[5]).strip())
+            for r in sheets.read("A2:J")
+            if len(r) >= 6 and _normal(r[9] if len(r) > 9 else "") != "erro"
+        }
         rows: list[list] = []
         titles: list[tuple[str, str]] = []
         for package in packages:
@@ -132,6 +140,12 @@ def deliver(sheets: GoogleSheets, packages: list[dict], *, now: datetime) -> She
                 result.duplicates += 1
                 logger.info("pins_sheet_skip_duplicate date=%s link=%s", day, row[4])
                 continue
+            product_key = (_normal(row[1]), str(row[5]).strip())
+            if product_key in seen_products:
+                result.duplicates += 1
+                logger.info("pins_sheet_skip_duplicate_product title=%r", row[1])
+                continue
+            seen_products.add(product_key)
             existing.add((day, row[4]))
             rows.append(row)
             titles.append((row[1], row[4]))

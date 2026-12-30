@@ -74,14 +74,20 @@ export default function FinancialPage() {
   const series = useMemo(() => aggregate(daily.data?.items ?? []), [daily.data]);
   const dates = series.map((d) => d.date);
 
-  const profitNegative = (num(summary.data?.profit) ?? 0) < 0;
+  // Sem linha de métrica de anúncio no período = sem dado, nunca R$ 0,00.
+  const noAdData = !summary.data || summary.data.rows === 0;
+  const coveredDays = (earnings.data?.items ?? []).filter((r) => r.covered);
+  const realCommission = coveredDays.length
+    ? coveredDays.reduce((a, r) => a + (num(r.commission_estimated) ?? 0), 0)
+    : null;
+  const realOrders = coveredDays.reduce((a, r) => a + (r.orders ?? 0), 0);
 
   return (
     <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold text-slate-100">Financeiro</h1>
-          <p className="text-sm text-slate-500">Gasto em anúncios × comissão, por dia.</p>
+          <p className="text-sm text-slate-500">Comissão real importada da Shopee. Sem dado aparece como &quot;sem dado&quot;, nunca como R$ 0,00.</p>
         </div>
         <div role="group" aria-label="Período" className="flex overflow-hidden rounded border border-slate-700">
           {RANGES.map((r) => (
@@ -105,26 +111,30 @@ export default function FinancialPage() {
         <div className="lg:col-span-2 lg:row-span-2 [&>div]:h-full">
           <Stat
             hero
-            label={`ROI — últimos ${days} dias`}
-            value={roiPct(summary.data?.roi)}
+            label={`Comissão real da Shopee — ${days} dias`}
+            value={realCommission === null ? "sem dado" : money(realCommission)}
             hint={
-              summary.data?.roi == null
-                ? "Sem dias com custo e receita medidos ao mesmo tempo"
-                : `${summary.data.measured_rows} de ${summary.data.rows} linhas com custo e receita medidos`
+              realCommission === null
+                ? "Nenhum sync do relatório de conversões cobriu o período. Isso não é R$ 0,00."
+                : `${realOrders} pedido(s) no relatório de conversões da Shopee (estimada; a liquidada é a final)`
             }
           />
         </div>
-        <Stat label="Gasto em anúncios" value={money(summary.data?.ad_spend)} />
         <Stat
-          label="Lucro"
-          value={money(summary.data?.profit)}
-          hint={profitNegative ? "Prejuízo no período" : "Comissão − gasto"}
+          label="Gasto em anúncios"
+          value={noAdData ? "sem dado" : money(summary.data?.ad_spend)}
+          hint={noAdData ? "Shopee é orgânica; o pago do Pinterest está parado" : undefined}
         />
-        <Stat label="Comissão" value={money(summary.data?.revenue)} />
         <Stat
-          label="Linhas liquidadas"
-          value={`${integer(summary.data?.settled_rows)} / ${integer(summary.data?.rows)}`}
-          hint="Só dado liquidado autoriza cortar produto"
+          label="ROI de anúncios"
+          value={noAdData ? "sem dado" : roiPct(summary.data?.roi)}
+          hint={
+            noAdData
+              ? "Sem anúncio medido no período"
+              : summary.data?.roi == null
+                ? "Sem dias com custo e receita medidos ao mesmo tempo"
+                : `${summary.data.measured_rows} de ${summary.data.rows} linhas com custo e receita medidos`
+          }
         />
       </section>
 

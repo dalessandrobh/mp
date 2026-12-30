@@ -315,3 +315,27 @@ def test_generated_package_carries_the_marketplace_link_not_the_mp_domain(db):
         assert p["affiliate_url"] != p["tracked_url"]
         assert "mp.test" not in p["affiliate_url"]
         assert "mp.test" not in p["caption"].split("PIN ORGÂNICO")[1].split("\n\n")[0]
+
+
+def test_same_title_and_image_on_another_day_is_the_same_product_and_is_skipped():
+    old = ["2026-12-01", "Título 1", "d", "Casa", "https://s.shopee.com.br/old",
+           "https://cf.shopee.com.br/file/1", 14.9, 10, 4.9, "Pendente", ""]
+    sheet = FakeSheets(rows=[old])
+    result = pin_sheet_service.deliver(sheet, [_pin(1), _pin(2)], now=NOW)
+    assert result.written == 1 and result.duplicates == 1
+    assert sheet.appended[0][1] == "Título 2"
+
+
+def test_a_row_marked_erro_does_not_block_the_same_product():
+    old = ["2026-12-01", "Título 1", "d", "Casa", "https://s.shopee.com.br/old",
+           "https://cf.shopee.com.br/file/1", 14.9, 10, 4.9, "Erro", ""]
+    sheet = FakeSheets(rows=[old])
+    result = pin_sheet_service.deliver(sheet, [_pin(1)], now=NOW)
+    assert result.written == 1 and result.duplicates == 0
+
+
+def test_same_product_twice_in_one_batch_is_written_once():
+    sheet = FakeSheets()
+    result = pin_sheet_service.deliver(
+        sheet, [_pin(1), _pin(1, affiliate_url="https://s.shopee.com.br/other")], now=NOW)
+    assert result.written == 1 and result.duplicates == 1

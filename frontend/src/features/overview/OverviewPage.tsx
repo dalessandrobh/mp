@@ -1,17 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 
-import Meter from "../../components/Meter";
 import Stat from "../../components/Stat";
 import StatusCard from "../../components/StatusCard";
-import {
-  getBudget,
-  getHealth,
-  getPortfolio,
-  getRecommendations,
-  getSummary,
-} from "../../lib/api";
-import { MISSING, money, roiPct } from "../../lib/format";
+import { getHealth, getPins } from "../../lib/api";
+import { MISSING } from "../../lib/format";
 
 export default function OverviewPage() {
   const { data, isLoading, error } = useQuery({
@@ -20,10 +13,9 @@ export default function OverviewPage() {
     refetchInterval: 60_000,
   });
 
-  const summary = useQuery({ queryKey: ["summary", 7], queryFn: () => getSummary(7) });
-  const portfolio = useQuery({ queryKey: ["portfolio"], queryFn: getPortfolio });
-  const budget = useQuery({ queryKey: ["budget"], queryFn: getBudget });
-  const recs = useQuery({ queryKey: ["recommendations"], queryFn: getRecommendations });
+  const pins = useQuery({ queryKey: ["pins"], queryFn: getPins });
+  const count = (code: string) =>
+    pins.data ? String(pins.data.items.filter((p) => p.unified_status === code).length) : MISSING;
 
   if (isLoading) {
     return <p className="text-sm text-slate-500">Consultando o backend…</p>;
@@ -86,38 +78,15 @@ export default function OverviewPage() {
 
       <section>
         <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-400">
-          Operação
+          Fila de publicação (planilha)
         </h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Stat
-            label="ROI — 7 dias"
-            value={roiPct(summary.data?.roi)}
-            hint={summary.data?.roi == null ? "Sem custo e receita medidos" : undefined}
-          />
-          <Stat label="Produtos ativos" value={String(portfolio.data?.active_count ?? MISSING)} />
-          <Link to="/intelligence" className="block transition hover:opacity-80">
-            <Stat
-              label="Recomendações pendentes"
-              value={String(recs.data?.items.length ?? MISSING)}
-              hint="Ver e aprovar"
-            />
+          <Link to="/pins" className="block transition hover:opacity-80">
+            <Stat label="Pendentes" value={count("PENDENTE")} hint="Aguardando aprovação" />
           </Link>
-          <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-            <div className="text-xs text-slate-500">
-              {data.mode.mock_ads ? "Teto de orçamento de hoje" : "Orçamento de hoje"}
-            </div>
-            <div className="mt-1 mb-2 text-xl font-semibold text-slate-100">
-              {budget.data ? `${money(budget.data.used)} / ${money(budget.data.cap)}` : MISSING}
-            </div>
-            {budget.data && (
-              <Meter used={budget.data.used} cap={budget.data.cap} label="Orçamento do dia" />
-            )}
-            {data.mode.mock_ads && (
-              <p className="mt-2 text-xs text-slate-500">
-                É o teto configurado. Os anúncios estão simulados: nada é gasto de verdade.
-              </p>
-            )}
-          </div>
+          <Stat label="Aprovados" value={count("APROVADO")} hint="Prontos para a Muse publicar" />
+          <Stat label="Publicados" value={count("PUBLICADO")} />
+          <Stat label="Erros" value={count("ERRO")} hint="Verificar na planilha" />
         </div>
       </section>
 
